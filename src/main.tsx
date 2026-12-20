@@ -13,7 +13,7 @@ import { Today } from './Today';
 import { Progress } from './Progress';
 import { Achievements } from './Achievements';
 import { Settings, captureInstall } from './Settings';
-import { IconBolt, IconChart, IconTrophy, IconGear, Toaster } from './ui';
+import { IconBolt, IconChart, IconTrophy, IconGear, Toaster, requestSave } from './ui';
 
 type Tab = 'hoy' | 'progreso' | 'logros' | 'ajustes';
 const TABS: { id: Tab; label: string; icon: () => preact.JSX.Element }[] = [
@@ -51,6 +51,11 @@ function App() {
   }, [dateKey, lastToday]);
 
   const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0); };
+  const tabBtn = (t: (typeof TABS)[number]) => (
+    <button key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+      <t.icon />{t.label}
+    </button>
+  );
   if (!ready) return <div class="loading">HÁBITOS</div>;
 
   return (
@@ -59,13 +64,19 @@ function App() {
       {tab === 'progreso' ? <Progress goSettings={() => go('ajustes')} /> : null}
       {tab === 'logros' ? <Achievements goSettings={() => go('ajustes')} /> : null}
       {tab === 'ajustes' ? <Settings /> : null}
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+        <defs><pattern id="hex" width="56" height="97" patternUnits="userSpaceOnUse"><path d="M28 0 56 16v33L28 65 0 49V16zM28 65v32" fill="none" stroke="#1C2A5C" stroke-width="1.5" /></pattern></defs>
+      </svg>
       <nav class="tabbar" aria-label="Secciones">
         <div class="inner">
-          {TABS.map((t) => (
-            <button key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
-              <t.icon />{t.label}
+          {TABS.slice(0, 2).map(tabBtn)}
+          <div class="core-slot">
+            <button class="core" aria-label="Guardar entrenamiento" onClick={() => { if (tab !== 'hoy') go('hoy'); requestSave(); }}>
+              <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#1A0C00" /></svg>
+              GUARDAR
             </button>
-          ))}
+          </div>
+          {TABS.slice(2).map(tabBtn)}
         </div>
       </nav>
       <Toaster />

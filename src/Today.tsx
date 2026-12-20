@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  GROUPS, AEROBIC_ID, activeHabits, dayScore, filledCount, rankFor, todayKey, addDays, weekStart, longDate,
-  DAY_LETTERS, isoWeek, Habit, Option, newId, isPicked, toggleOption,
+  GROUPS, AEROBIC_ID, GroupId, activeHabits, dayScore, filledCount, rankFor, todayKey, addDays, weekStart, longDate,
+  DAY_LETTERS, Habit, Option, newId, isPicked, toggleOption, entryLabel,
 } from './model';
 import { useData, updateDay, remoteGen } from './store';
-import { streaks, isDone } from './stats';
+import { streaks, isDone, firstKey } from './stats';
 import { syncNow, getSettings } from './sync';
-import { Header, IconFlame, toast } from './ui';
+import { SyncDot, AppIcon, habitArt, toast, useSaveRequest } from './ui';
 
-const C = 2 * Math.PI * 94;
+/** Color de cada sección: clase de la tarjeta y tinta del check marcado. */
+const TONE: Record<GroupId, { cls: string; ink: string }> = {
+  despertar: { cls: 't-gold', ink: '#7E5006' },
+  combustible: { cls: 't-teal', ink: '#0D6E6E' },
+  mente: { cls: 't-purple', ink: '#47308F' },
+  entrenamiento: { cls: 't-orange', ink: '#B2470D' },
+};
 
 function relDay(k: string, today: string) {
   if (k === today) return 'Hoy';
@@ -17,24 +23,35 @@ function relDay(k: string, today: string) {
   return '';
 }
 
+const Bolt = ({ size = 16, fill = 'currentColor' }: { size?: number; fill?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill={fill} /></svg>
+);
+const HexBg = () => (
+  <svg class="hexfill" aria-hidden="true"><rect width="100%" height="100%" fill="url(#hex)" /></svg>
+);
+
 export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; setDateKey: (k: string) => void; goSettings: () => void }) {
   const data = useData();
   const c = data.config;
   const today = todayKey();
   const day = data.days[dateKey];
   const score = dayScore(day, c);
-  const { rank, next, pct, index } = rankFor(score);
+  const { rank, next, index } = rankFor(score);
   const st = streaks(data, today);
   const habits = activeHabits(c);
   const filled = filledCount(day, c);
   const [celebrate, setCelebrate] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
 
-  // Destello del aura al subir de rango
-  const heroRef = useRef<HTMLDivElement>(null);
+  // Al cambiar de día se cierran las tarjetas abiertas
+  useEffect(() => { setOpen(null); }, [dateKey]);
+
+  // Destello de la barra de ki al subir de rango
+  const kiRef = useRef<HTMLDivElement>(null);
   const prev = useRef({ dateKey, index });
   useEffect(() => {
-    if (prev.current.dateKey === dateKey && index > prev.current.index && heroRef.current) {
-      const el = heroRef.current;
+    if (prev.current.dateKey === dateKey && index > prev.current.index && kiRef.current) {
+      const el = kiRef.current;
       el.classList.remove('flash');
       void el.offsetWidth;
       el.classList.add('flash');
@@ -58,120 +75,152 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
     }
   };
 
-  const pick = (h: Habit, o: Option) => updateDay(dateKey, (d) => {
-    const next = toggleOption(h, d.h[h.id], o);
-    if (next) d.h[h.id] = next; else delete d.h[h.id];
-  });
+  const pick = (h: Habit, o: Option) => {
+    const nextEntry = toggleOption(h, day?.h[h.id], o);
+    updateDay(dateKey, (d) => { if (nextEntry) d.h[h.id] = nextEntry; else delete d.h[h.id]; });
+    if (h.multi || h.id === AEROBIC_ID) return; // se quedan abiertas: se puede marcar más
+    if (!nextEntry) { setOpen(null); return; }
+    // Abre el siguiente hábito sin marcar, para ir rellenando seguido
+    const pos = habits.findIndex((x) => x.id === h.id);
+    const nextOpen = habits.slice(pos + 1).find((x) => !day?.h[x.id]);
+    setOpen(nextOpen ? nextOpen.id : null);
+  };
   const toggleAct = (a: string) => updateDay(dateKey, (d) => {
     const s = new Set(d.acts ?? []);
     s.has(a) ? s.delete(a) : s.add(a);
     d.acts = [...s];
   });
 
-  // Semana
+  // Semana en orbes
   const ws = weekStart(dateKey);
+  const first = firstKey(data);
   const week = DAY_LETTERS.map((l, i) => {
     const k = addDays(ws, i);
     const s = dayScore(data.days[k], c);
-    return { k, l, s, future: k > today, done: isDone(data.days[k], c) };
+    const done = isDone(data.days[k], c);
+    const state = k > today ? 'future' : done ? 'done' : k === today ? 'charging' : !first || k < first ? 'empty' : 'miss';
+    return { k, l, s, state };
   });
-  const past = week.filter((w) => !w.future && data.days[w.k]);
+  const past = week.filter((w) => w.state !== 'future' && data.days[w.k]);
   const avg = past.length ? Math.round(past.reduce((a, w) => a + w.s, 0) / past.length) : 0;
 
   const save = () => {
+    setOpen(null);
     setCelebrate(true);
     if (navigator.vibrate) navigator.vibrate([20, 40, 60]);
     if (getSettings()) syncNow();
   };
+  useSaveRequest(save);
 
   const rel = relDay(dateKey, today);
   const inputsKey = `${dateKey}:${remoteGen}`;
+  const power = (score * 100).toLocaleString('es-ES');
+  const kiMsg = next ? `¡A por el rango ${next.name}! Faltan ${next.min - score} puntos` : '¡Poder legendario desbloqueado!';
 
   return (
-    <div class="app" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      <Header title="HÁBITOS" onSync={goSettings} right={
-        <div class="streak" title="Días seguidos llegando a tu nota mínima">
-          <IconFlame /><b>{st.current}</b><span>{st.current === 1 ? 'día de racha' : 'días de racha'}</span>
+    <div class="app today" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <header class="dojo">
+        <div class="brand">
+          <AppIcon />
+          <div><b>HÁBITOS</b><small>DOJO PERSONAL</small></div>
+          <SyncDot onClick={goSettings} />
         </div>
-      } />
+        <div class="profile" role="img" aria-label={`Nivel de poder ${power}, rango ${rank.name}`}>
+          <span class="avatar">
+            <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4.2" fill="#0B1430" stroke="#FFC93C" stroke-width="1.5" /><path d="M7.6 7.4h8.8" stroke="#FF5A6E" stroke-width="1.8" /><path d="M4 22c0-4.5 3.6-7.5 8-7.5s8 3 8 7.5" fill="#0B1430" stroke="#FFC93C" stroke-width="1.5" /></svg>
+          </span>
+          <span><b>{c.name ? `GUERRERO: ${c.name.toUpperCase()}` : 'GUERRERO'}</b><small style={{ color: rank.color }}>PODER {power} · {rank.name}</small></span>
+        </div>
+      </header>
 
-      <div class="datebar">
-        <button class="navbtn" aria-label="Día anterior" onClick={() => setDateKey(addDays(dateKey, -1))}>‹</button>
-        <div class="when">
-          <strong>{rel ? `${rel} · ` : ''}{longDate(dateKey)}</strong>
-          {dateKey !== today ? <small>Toca para elegir otro día</small> : <small>Desliza o toca para cambiar de día</small>}
-          <input type="date" aria-label="Elegir día" value={dateKey} max={today} onChange={(e) => { const v = (e.target as HTMLInputElement).value; if (v && v <= today) setDateKey(v); }} />
+      <div class="titlebox">
+        <h1 class="mega">ENTRENAMIENTO</h1>
+        <div class="datebar">
+          <button class="navbtn" aria-label="Día anterior" onClick={() => setDateKey(addDays(dateKey, -1))}>‹</button>
+          <div class="when">
+            <strong>{rel ? `${rel} · ` : ''}{longDate(dateKey)}</strong>
+            <small>{dateKey !== today ? 'Toca para elegir otro día' : 'Desliza o toca para cambiar de día'}</small>
+            <input type="date" aria-label="Elegir día" value={dateKey} max={today} onChange={(e) => { const v = (e.target as HTMLInputElement).value; if (v && v <= today) setDateKey(v); }} />
+          </div>
+          <button class="navbtn" aria-label="Día siguiente" disabled={dateKey >= today} onClick={() => setDateKey(addDays(dateKey, 1))}>›</button>
         </div>
-        <button class="navbtn" aria-label="Día siguiente" disabled={dateKey >= today} onClick={() => setDateKey(addDays(dateKey, 1))}>›</button>
       </div>
 
-      <div class="hero" ref={heroRef}>
-        <div class="burst" />
-        <div class="aura" style={{ background: rank.color }} />
-        <svg class="ring" width="224" height="224" viewBox="0 0 224 224" aria-hidden="true">
-          <circle cx="112" cy="112" r="94" fill="#0A0E1F" stroke="#24305A" stroke-width="12" />
-          <circle class="prog" cx="112" cy="112" r="94" fill="none" stroke={rank.color} stroke-width="12" stroke-linecap="round"
-            stroke-dasharray={`${(score / 100) * C} ${C}`} transform="rotate(-90 112 112)" />
-        </svg>
-        <div class="center" role="img" aria-label={`Nivel de poder ${score * 100}, rango ${rank.name}`}>
-          <div class="label">NIVEL DE PODER</div>
-          <div class="power">{score * 100}</div>
-          <div class="rank" style={{ color: rank.color }}>RANGO {rank.name}</div>
-        </div>
-        <div class="filled">{filled} de {habits.length} hábitos marcados</div>
-      </div>
-
-      <div class="rankbar">
-        <div class="row"><span>{next ? `Faltan ${next.min - score} puntos para ${next.name}` : '¡Rango máximo alcanzado!'}</span><b>{score}/100</b></div>
-        <div class="track"><div style={{ width: `${Math.round(pct * 100)}%`, background: rank.color }} /></div>
-      </div>
-
-      <section class="card">
-        <div class="card-head">
-          <h2 class="h2 white">ARCO DE ENTRENAMIENTO</h2>
-          <div class="sub">Semana {isoWeek(dateKey)} · media <b>{avg}</b></div>
-        </div>
-        <div class="week">
+      <section class="orbs" aria-label="Tu semana">
+        <div class="orbrow">
           {week.map((w) => (
-            <button key={w.k} class={`${w.k === dateKey ? 'sel' : ''} ${w.future ? 'future' : ''}`} disabled={w.future}
-              aria-label={`${longDate(w.k)}: ${w.s} puntos`} onClick={() => setDateKey(w.k)}>
-              {!w.future && data.days[w.k] ? <span class="num">{w.s}</span> : null}
-              <div class={`bar ${w.done ? 'done' : ''}`} style={{ height: `${w.future ? 6 : Math.max(6, Math.round(w.s * 0.62))}px` }} />
+            <button key={w.k} class={`orbday ${w.k === dateKey ? 'sel' : ''}`} disabled={w.state === 'future'}
+              aria-label={`${longDate(w.k)}: ${w.s} puntos${w.state === 'done' ? ', cumplido' : ''}`} aria-current={w.k === dateKey ? 'date' : undefined}
+              onClick={() => setDateKey(w.k)}>
+              <span class={`orb ${w.state}`}><Bolt fill={w.state === 'done' || w.state === 'charging' ? '#7A2E00' : '#2A2219'} /></span>
               <span class="d">{w.l}</span>
             </button>
           ))}
         </div>
+        <p>
+          Racha: {st.current} {st.current === 1 ? 'día' : 'días'} · comodín {st.wildcardUsed ? 'usado' : 'listo'}
+          {past.length ? <span class="avg"> · media {avg}</span> : null}
+        </p>
+      </section>
+
+      <section class="ki" ref={kiRef}>
+        <div class="kihead"><h2>BARRA DE KI DIARIA</h2><span class="pct">{score}%</span></div>
+        <div class="kibar" role="progressbar" aria-label="Nota del día" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score}>
+          <div class="kifill" style={{ width: `${score}%` }} />
+          <svg viewBox="0 0 300 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,18 40,10 70,20 110,6 150,22 190,9 230,19 260,8 300,16" fill="none" stroke="#fff" stroke-width="1.6" opacity=".75" /></svg>
+        </div>
+        <div class="kimsg"><span>{kiMsg}</span></div>
+        <small class="kicount">{filled} de {habits.length} hábitos marcados</small>
       </section>
 
       {GROUPS.map((g) => {
         const hs = habits.filter((h) => h.group === g.id);
         if (!hs.length) return null;
+        const tone = TONE[g.id];
         return (
-          <section class="card" key={g.id}>
-            <h2 class="h2">{g.label}</h2>
+          <section key={g.id} class="group">
+            <h2 class="sect"><span>{g.label}</span><i /></h2>
             {hs.map((h) => {
               const e = day?.h[h.id];
+              const art = habitArt(h.id);
+              const isOpen = open === h.id;
               return (
-                <div class="habit" key={h.id}>
-                  <div class="habit-head">
-                    <span id={`lbl-${h.id}`}>{h.label}</span>
-                    <span class={`pts ${e ? '' : 'none'}`}>{e ? `+${e.p}` : '—'}</span>
-                  </div>
-                  {h.hint ? <span class="habit-hint">{h.hint}</span> : null}
-                  <div class="opts" role="group" aria-labelledby={`lbl-${h.id}`}>
-                    {h.options.map((o) => (
-                      <button key={o.id} class={`chip ${isPicked(h, e, o.id) ? 'on' : ''}`} aria-pressed={isPicked(h, e, o.id)} onClick={() => pick(h, o)}>{o.label}</button>
-                    ))}
-                  </div>
-                  {h.id === AEROBIC_ID && c.activities.length ? (
-                    <div class="habit" style={{ marginTop: '6px' }}>
-                      <span class="sub" style={{ fontSize: '13px', color: 'var(--soft)' }}>Qué has hecho (puedes marcar varios)</span>
-                      <div class="chips-free">
-                        {c.activities.map((a) => {
-                          const on = !!day?.acts?.includes(a);
-                          return <button key={a} class={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleAct(a)}>{a}</button>;
+                <div class={`hcard ${tone.cls} ${isOpen ? 'open' : ''}`} key={h.id}>
+                  <div class="slab"><HexBg /></div>
+                  <button class="head" aria-expanded={isOpen} aria-controls={`opts-${h.id}`} onClick={() => setOpen(isOpen ? null : h.id)}>
+                    <span class="ibox">
+                      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={art.icon} /></svg>
+                      <span class="kib">+{e ? e.p : 0} KI</span>
+                    </span>
+                    <span class="txt">
+                      <b>{h.label.toUpperCase()}</b>
+                      {art.sub ? <small>{art.sub}</small> : null}
+                      <span class="det">{e ? entryLabel(h, e) : 'Toca para marcar'}</span>
+                    </span>
+                    <span class={`check ${e ? 'on' : ''}`}>
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={e ? tone.ink : 'rgba(255,255,255,.55)'} stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L19 7" /></svg>
+                    </span>
+                  </button>
+                  {isOpen ? (
+                    <div class="body" id={`opts-${h.id}`}>
+                      {h.hint ? <span class="hint2">{h.hint}</span> : null}
+                      <div class="copts" role="group" aria-label={h.label}>
+                        {h.options.map((o) => {
+                          const on = isPicked(h, e, o.id);
+                          return <button key={o.id} class={`cchip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => pick(h, o)}>{o.label}</button>;
                         })}
                       </div>
+                      {h.id === AEROBIC_ID && c.activities.length ? (
+                        <>
+                          <span class="hint2">Qué has hecho (puedes marcar varios)</span>
+                          <div class="copts free">
+                            {c.activities.map((a) => {
+                              const on = !!day?.acts?.includes(a);
+                              return <button key={a} class={`cchip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleAct(a)}>{a}</button>;
+                            })}
+                          </div>
+                        </>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -181,13 +230,13 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
         );
       })}
 
-      <Measures key={inputsKey} dateKey={dateKey} />
-      <Missions key={`m-${inputsKey}`} dateKey={dateKey} />
+      <section class="group">
+        <h2 class="sect"><span>Registro del día</span><i /></h2>
+        <Measures key={inputsKey} dateKey={dateKey} />
+        <Missions key={`m-${inputsKey}`} dateKey={dateKey} />
+      </section>
 
-      <button class="big-save" onClick={save}>¡GUARDAR ENTRENAMIENTO!</button>
-      <p class="hint" style={{ textAlign: 'center', marginTop: '-8px', fontSize: '12px', color: 'var(--muted)' }}>
-        Todo se guarda solo al tocarlo. Este botón celebra el día{getSettings() ? ' y sincroniza al momento' : ''}.
-      </p>
+      <p class="hint center">Todo se guarda solo al tocarlo. El botón GUARDAR celebra el día{getSettings() ? ' y sincroniza al momento' : ''}.</p>
 
       {celebrate ? <Celebration score={score} color={rank.color} rank={rank.name} streak={st.current} onClose={() => setCelebrate(false)} /> : null}
     </div>
@@ -226,8 +275,8 @@ function Measures({ dateKey }: { dateKey: string }) {
     else if (!s && !di && cur) updateDay(dateKey, (x) => { delete x.bp; });
   });
   return (
-    <section class="card">
-      <h2 class="h2">MEDIDAS <span style={{ fontFamily: 'var(--body)', fontSize: '12px', letterSpacing: 0, color: 'var(--muted)', textTransform: 'none' }}>opcional</span></h2>
+    <section class="hcard t-blue pad">
+      <h3 class="ctitle">MEDIDAS <small>opcional</small></h3>
       <div class="grid2">
         <label class="lbl">Peso (kg)
           <input class="field" inputMode="decimal" placeholder="78,4" value={w} onInput={(e) => { setW((e.target as HTMLInputElement).value); commitW(); }} />
@@ -236,7 +285,7 @@ function Measures({ dateKey }: { dateKey: string }) {
           <span id="bp-lbl">Tensión</span>
           <div class="bp" role="group" aria-labelledby="bp-lbl">
             <input class="field" inputMode="numeric" placeholder="120" aria-label="Sistólica" value={s} onInput={(e) => { setS((e.target as HTMLInputElement).value); commitBp(); }} />
-            <span style={{ color: 'var(--muted)' }}>/</span>
+            <span class="slash">/</span>
             <input class="field" inputMode="numeric" placeholder="80" aria-label="Diastólica" value={di} onInput={(e) => { setDi((e.target as HTMLInputElement).value); commitBp(); }} />
           </div>
         </div>
@@ -278,10 +327,10 @@ function Missions({ dateKey }: { dateKey: string }) {
 
   const done = goals.filter((g) => g.done).length;
   return (
-    <section class="card" style={{ gap: '10px' }}>
+    <section class="hcard t-purple pad">
       <div class="card-head">
-        <h2 class="h2">MISIONES DEL DÍA</h2>
-        <span class="sub" style={{ fontSize: '13px' }}>{goals.length ? `${done}/${goals.length}` : ''}</span>
+        <h3 class="ctitle">MISIONES DEL DÍA</h3>
+        <span class="count">{goals.length ? `${done}/${goals.length}` : ''}</span>
       </div>
       {goals.map((g) => (
         <div class={`goal ${g.done ? 'done' : ''}`} key={g.id}>

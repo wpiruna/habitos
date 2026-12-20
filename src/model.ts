@@ -33,6 +33,8 @@ export type Config = {
   activities: string[];
   weeklyGoals: WeeklyGoal[];
   weightGoal?: number;
+  /** Nombre que aparece en la cabecera. */
+  name?: string;
   /** Puntuación mínima para que un día cuente para la racha. */
   threshold: number;
   /** Versión del esquema de hábitos, para migrar configuraciones antiguas. */
@@ -165,6 +167,7 @@ export function normalizeData(input: any): Data {
     activities: Array.isArray(c.activities) ? c.activities : def.activities,
     weeklyGoals: Array.isArray(c.weeklyGoals) ? c.weeklyGoals : def.weeklyGoals,
     weightGoal: typeof c.weightGoal === 'number' ? c.weightGoal : undefined,
+    name: typeof c.name === 'string' && c.name.trim() ? c.name.trim().slice(0, 24) : undefined,
     threshold: typeof c.threshold === 'number' ? c.threshold : def.threshold,
     cv: hasHabits ? (typeof c.cv === 'number' ? c.cv : 1) : CONFIG_VERSION,
     u: typeof c.u === 'number' ? c.u : 0,

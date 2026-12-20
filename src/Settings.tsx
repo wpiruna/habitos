@@ -305,6 +305,10 @@ function Preferences() {
   return (
     <section class="card">
       <h2 class="h2">PREFERENCIAS</h2>
+      <label class="lbl">Tu nombre (sale en la cabecera)
+        <input class="field" maxLength={24} placeholder="Por ejemplo, Julián" defaultValue={c.name ?? ''}
+          onChange={(e) => { const v = (e.target as HTMLInputElement).value.trim(); updateConfig((cc) => { if (v) cc.name = v.slice(0, 24); else delete cc.name; }); }} />
+      </label>
       <label class="lbl">Peso objetivo (kg)
         <input class="field" inputMode="decimal" placeholder="Sin objetivo" defaultValue={c.weightGoal != null ? String(c.weightGoal).replace('.', ',') : ''}
           onChange={(e) => { const v = parseFloat((e.target as HTMLInputElement).value.replace(',', '.')); updateConfig((cc) => { if (Number.isFinite(v) && v > 0) cc.weightGoal = v; else delete cc.weightGoal; }); }} />
