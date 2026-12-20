@@ -2,6 +2,7 @@
 import { get, set, del } from 'idb-keyval';
 import { useEffect, useState } from 'preact/hooks';
 import { Data, Day, Config, emptyData, normalizeData } from './model';
+import { mergeData, serialize } from './merge';
 
 const KEY = 'habitos-data-v1';
 
@@ -9,8 +10,14 @@ let data: Data = emptyData();
 let ready = false;
 /** La configuración guardada se acaba de pasar al esquema nuevo. */
 export let migrated = false;
-/** Sube cada vez que llegan datos de otro dispositivo, para refrescar los campos de texto. */
-export let remoteGen = 0;
+
+/**
+ * Contadores para refrescar los campos de texto (peso, nota…) solo cuando su día
+ * cambia desde fuera (otro dispositivo u otra ventana), nunca mientras escribes.
+ */
+let epoch = 0;
+const dayGens: Record<string, number> = {};
+export const dayGen = (k: string) => `${epoch}.${dayGens[k] ?? 0}`;
 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -19,17 +26,50 @@ export const subscribe = (l: () => void) => { listeners.add(l); return () => { l
 let onLocalChange: () => void = () => {};
 export const setOnLocalChange = (fn: () => void) => { onLocalChange = fn; };
 
+/** Aviso si el navegador no deja guardar (modo privado, almacenamiento lleno…). Solo una vez por sesión. */
+let onSaveError: (e: unknown) => void = () => {};
+let saveErrorShown = false;
+export const setOnSaveError = (fn: (e: unknown) => void) => { onSaveError = fn; };
+function saveFailed(e: unknown) {
+  if (saveErrorShown) return;
+  saveErrorShown = true;
+  onSaveError(e);
+}
+
 export const getData = () => data;
 export const isReady = () => ready;
+
+// Varias ventanas de la app en el mismo dispositivo (app instalada + pestaña):
+// cada una avisa a las demás al guardar, y estas fusionan día a día en vez de pisarse.
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('habitos-data') : null;
+if (channel) {
+  channel.onmessage = async () => {
+    try {
+      const stored = await get(KEY);
+      if (!stored) return;
+      const merged = mergeData(data, normalizeData(stored));
+      if (serialize(merged) !== serialize(data)) setData(merged, { local: false });
+    } catch { /* ignorar */ }
+  };
+}
+
+async function write() {
+  try {
+    await set(KEY, data);
+    channel?.postMessage('saved');
+  } catch (e) {
+    saveFailed(e);
+  }
+}
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function persist() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { set(KEY, data).catch(() => {}); }, 150);
+  saveTimer = setTimeout(write, 150);
 }
 export function flushPersist() {
   clearTimeout(saveTimer);
-  return set(KEY, data).catch(() => {});
+  return write();
 }
 
 export async function loadData() {
@@ -38,16 +78,20 @@ export async function loadData() {
     if (stored) {
       data = normalizeData(stored);
       // Guardar ya migrado: si la configuración cambió de esquema, hay que subirla también.
-      if (data.config.cv !== stored?.config?.cv) { await set(KEY, data).catch(() => {}); migrated = true; }
+      if (data.config.cv !== stored?.config?.cv) { await set(KEY, data); migrated = true; }
     }
-  } catch { /* sin IndexedDB: seguimos en memoria */ }
+  } catch (e) {
+    saveFailed(e); // sin IndexedDB: seguimos en memoria, pero avisando
+  }
   ready = true;
   emit();
 }
 
 export function setData(next: Data, opts: { local: boolean }) {
+  if (!opts.local) {
+    for (const k of Object.keys(next.days)) if (next.days[k] !== data.days[k]) dayGens[k] = (dayGens[k] ?? 0) + 1;
+  }
   data = next;
-  if (!opts.local) remoteGen++;
   persist();
   emit();
   if (opts.local) onLocalChange();
@@ -66,6 +110,15 @@ export function resetDay(key: string) {
   setData({ ...data, days: { ...data.days, [key]: { h: {}, u: Date.now() } } }, { local: true });
 }
 
+/** Vuelve a poner un día tal como estaba (para «Deshacer»). */
+export function restoreDay(key: string, day: Day | undefined) {
+  const days = { ...data.days };
+  const now = Date.now();
+  days[key] = day ? { ...day, u: now } : { h: {}, u: now };
+  dayGens[key] = (dayGens[key] ?? 0) + 1;
+  setData({ ...data, days }, { local: true });
+}
+
 export function updateConfig(fn: (c: Config) => void) {
   const copy: Config = JSON.parse(JSON.stringify(data.config));
   fn(copy);
@@ -74,9 +127,10 @@ export function updateConfig(fn: (c: Config) => void) {
 }
 
 export async function wipeLocal() {
+  clearTimeout(saveTimer);
   data = emptyData();
   await del(KEY).catch(() => {});
-  remoteGen++;
+  epoch++;
   emit();
 }
 

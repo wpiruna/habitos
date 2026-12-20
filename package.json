@@ -1,6 +1,6 @@
 {
   "name": "habitos",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Hábitos: app personal para seguir hábitos diarios (PWA)",
   "scripts": {
     "dev": "vite",

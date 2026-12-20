@@ -30,35 +30,116 @@ const SYNC_TEXT: Record<SyncState['status'], string> = {
   error: 'Error de sincronización',
   offline: 'Sin conexión: se sincronizará al volver',
 };
+/** Indicador de sincronización: nube con color según el estado. Lleva a Ajustes. */
 export function SyncDot({ onClick }: { onClick: () => void }) {
   const s = useSync();
-  return <button class={`sync-dot ${s.status}`} title={SYNC_TEXT[s.status]} aria-label={SYNC_TEXT[s.status]} onClick={onClick} />;
+  const off = s.status === 'off' || s.status === 'offline';
+  return (
+    <button class={`sync-ind ${s.status}`} title={SYNC_TEXT[s.status]} aria-label={SYNC_TEXT[s.status]} onClick={onClick}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z" />
+        {s.status === 'ok' ? <path d="m9.5 13.5 2 2 3.5-4" /> : null}
+        {s.status === 'error' ? <path d="M12 10.5v3M12 16h.01" /> : null}
+        {s.status === 'pending' || s.status === 'syncing' ? <path d="M12 16v-5m-2 2 2-2 2 2" /> : null}
+        {off ? <path d="M4 4l16 16" /> : null}
+      </svg>
+    </button>
+  );
 }
 export const syncText = (s: SyncState) => SYNC_TEXT[s.status];
 
 export function Header({ title, right, onSync }: { title: string; right?: ComponentChildren; onSync: () => void }) {
   return (
-    <div class="top">
-      <h1 class="title">{title}<SyncDot onClick={onSync} /></h1>
-      {right}
+    <header class="top">
+      <h1 class="title">{title}</h1>
+      <div class="top-r">{right}<SyncDot onClick={onSync} /></div>
+    </header>
+  );
+}
+
+/** Aviso destacado cuando la sincronización falla (el icono de la nube se pasa por alto fácilmente). */
+export function SyncAlert({ onFix }: { onFix: () => void }) {
+  const s = useSync();
+  if (s.status !== 'error') return null;
+  return (
+    <div class="sync-alert" role="alert">
+      <span><b>No se pudo sincronizar.</b> {s.error}</span>
+      <button class="btn small" onClick={onFix}>Revisar</button>
     </div>
   );
 }
 
-// ---------- Avisos ----------
-let toastMsg = '';
+// ---------- Avisos (con acción opcional, p. ej. «Deshacer») ----------
+type ToastAction = { label: string; run: () => void };
+type ToastState = { msg: string; action?: ToastAction; tone?: 'error'; id: number } | null;
+let toastState: ToastState = null;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let toastSeq = 0;
 const toastListeners = new Set<() => void>();
-export function toast(msg: string) {
-  toastMsg = msg;
+const toastEmit = () => toastListeners.forEach((l) => l());
+export function toast(msg: string, opts: { action?: ToastAction; tone?: 'error'; ms?: number } = {}) {
+  toastState = { msg, action: opts.action, tone: opts.tone, id: ++toastSeq };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastMsg = ''; toastListeners.forEach((l) => l()); }, 2600);
-  toastListeners.forEach((l) => l());
+  toastTimer = setTimeout(() => { toastState = null; toastEmit(); }, opts.ms ?? (opts.action ? 6000 : 2600));
+  toastEmit();
 }
 export function Toaster() {
   const [, force] = useState(0);
   useEffect(() => { const l = () => force((v) => v + 1); toastListeners.add(l); return () => { toastListeners.delete(l); }; }, []);
-  return toastMsg ? <div class="toast" role="status">{toastMsg}</div> : null;
+  const t = toastState;
+  if (!t) return null;
+  return (
+    <div class={`toast ${t.tone ?? ''}`} role={t.tone === 'error' ? 'alert' : 'status'} key={t.id}>
+      <span>{t.msg}</span>
+      {t.action ? (
+        <button class="toast-act" onClick={() => { const a = t.action!; toastState = null; clearTimeout(toastTimer); toastEmit(); a.run(); }}>{t.action.label}</button>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------- Diálogos propios (sustituyen a confirm/alert del navegador) ----------
+type DialogReq = { title: string; body?: ComponentChildren; ok: string; cancel?: string; danger?: boolean; resolve: (v: boolean) => void };
+let dialog: DialogReq | null = null;
+const dialogListeners = new Set<() => void>();
+const dialogEmit = () => dialogListeners.forEach((l) => l());
+/** Pregunta con un diálogo de la app. Resuelve true si se acepta. Sin `cancel`, es un aviso con un solo botón. */
+export function ask(o: { title: string; body?: ComponentChildren; ok?: string; cancel?: string | null; danger?: boolean }): Promise<boolean> {
+  return new Promise((resolve) => {
+    dialog?.resolve(false);
+    dialog = { title: o.title, body: o.body, ok: o.ok ?? 'Aceptar', cancel: o.cancel === null ? undefined : (o.cancel ?? 'Cancelar'), danger: o.danger, resolve };
+    dialogEmit();
+  });
+}
+export function DialogHost() {
+  const [, force] = useState(0);
+  const okRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { const l = () => force((v) => v + 1); dialogListeners.add(l); return () => { dialogListeners.delete(l); }; }, []);
+  const d = dialog;
+  useEffect(() => {
+    if (!d) return;
+    const prev = document.activeElement as HTMLElement | null;
+    // En acciones peligrosas el foco empieza en «Cancelar»: un Intro por error no borra nada
+    (d.danger && cancelRef.current ? cancelRef.current : okRef.current)?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(false); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
+  }, [d]);
+  if (!d) return null;
+  const close = (v: boolean) => { if (dialog !== d) return; dialog = null; dialogEmit(); d.resolve(v); };
+  return (
+    <div class="dlg-back" onClick={(e) => { if (e.target === e.currentTarget) close(false); }}>
+      <div class={`dlg ${d.danger ? 'danger' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby={d.body ? 'dlg-b' : undefined}>
+        <h2 id="dlg-t">{d.title}</h2>
+        {d.body ? <div id="dlg-b" class="dlg-body">{d.body}</div> : null}
+        <div class="dlg-btns">
+          {d.cancel ? <button ref={cancelRef} class="btn ghost" onClick={() => close(false)}>{d.cancel}</button> : null}
+          <button ref={okRef} class={`btn ${d.danger ? 'danger-fill' : 'primary'}`} onClick={() => close(true)}>{d.ok}</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {

@@ -4,16 +4,17 @@ import '@fontsource/bangers/latin-400.css';
 import '@fontsource/rubik/latin-400.css';
 import '@fontsource/rubik/latin-500.css';
 import '@fontsource/rubik/latin-700.css';
+import '@fontsource/rubik/latin-800.css';
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { todayKey } from './model';
-import { loadData, setOnLocalChange, flushPersist, isReady, subscribe } from './store';
+import { loadData, setOnLocalChange, setOnSaveError, flushPersist, isReady, subscribe } from './store';
 import { markPendingAndSchedule, syncNow, getSettings } from './sync';
 import { Today } from './Today';
 import { Progress } from './Progress';
 import { Achievements } from './Achievements';
 import { Settings, captureInstall } from './Settings';
-import { IconBolt, IconChart, IconTrophy, IconGear, Toaster, requestSave } from './ui';
+import { IconBolt, IconChart, IconTrophy, IconGear, Toaster, DialogHost, AppIcon, requestSave, toast, ask } from './ui';
 
 type Tab = 'hoy' | 'progreso' | 'logros' | 'ajustes';
 const TABS: { id: Tab; label: string; icon: () => preact.JSX.Element }[] = [
@@ -44,6 +45,8 @@ function App() {
         if (getSettings()) syncNow();
       } else {
         flushPersist();
+        // Si hay versión nueva, se instala ahora que la app no está a la vista
+        if (applyUpdate) flushPersist().then(() => applyUpdate?.(true));
       }
     };
     document.addEventListener('visibilitychange', onVis);
@@ -56,14 +59,16 @@ function App() {
       <t.icon />{t.label}
     </button>
   );
-  if (!ready) return <div class="loading">HÁBITOS</div>;
+  if (!ready) return <div class="loading" role="status"><AppIcon size={72} /><span>HÁBITOS</span></div>;
 
   return (
     <>
-      {tab === 'hoy' ? <Today dateKey={dateKey} setDateKey={setDateKey} goSettings={() => go('ajustes')} /> : null}
-      {tab === 'progreso' ? <Progress goSettings={() => go('ajustes')} /> : null}
-      {tab === 'logros' ? <Achievements goSettings={() => go('ajustes')} /> : null}
-      {tab === 'ajustes' ? <Settings /> : null}
+      <main>
+        {tab === 'hoy' ? <Today dateKey={dateKey} setDateKey={setDateKey} goSettings={() => go('ajustes')} /> : null}
+        {tab === 'progreso' ? <Progress goSettings={() => go('ajustes')} /> : null}
+        {tab === 'logros' ? <Achievements goSettings={() => go('ajustes')} /> : null}
+        {tab === 'ajustes' ? <Settings /> : null}
+      </main>
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
         <defs><pattern id="hex" width="56" height="97" patternUnits="userSpaceOnUse"><path d="M28 0 56 16v33L28 65 0 49V16zM28 65v32" fill="none" stroke="#1C2A5C" stroke-width="1.5" /></pattern></defs>
       </svg>
@@ -80,6 +85,7 @@ function App() {
         </div>
       </nav>
       <Toaster />
+      <DialogHost />
     </>
   );
 }
@@ -91,5 +97,21 @@ loadData().then(() => {
   if (getSettings()) syncNow();
   navigator.storage?.persist?.().catch(() => {});
 });
-registerSW({ immediate: true });
+// Versiones nuevas: nunca recargar mientras usas la app. Se ofrece «Actualizar»
+// y, si no, se instala sola la próxima vez que la app pase a segundo plano.
+let applyUpdate: ((reload?: boolean) => Promise<void>) | null = null;
+const updateSW = registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    applyUpdate = updateSW;
+    toast('Hay una versión nueva de Hábitos', { ms: 15000, action: { label: 'Actualizar', run: () => { flushPersist().then(() => updateSW(true)); } } });
+  },
+});
+setOnSaveError(() => {
+  ask({
+    title: 'No se pueden guardar los datos',
+    body: 'Este navegador no deja guardar (¿modo privado o sin espacio?). Lo que marques ahora se perderá al cerrar. Abre la app en una ventana normal o libera espacio.',
+    ok: 'Entendido', cancel: null, danger: true,
+  });
+});
 render(<App />, document.getElementById('app')!);

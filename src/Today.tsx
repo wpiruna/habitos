@@ -3,10 +3,11 @@ import {
   GROUPS, AEROBIC_ID, GroupId, activeHabits, dayScore, filledCount, rankFor, todayKey, addDays, weekStart, longDate,
   DAY_LETTERS, Habit, Option, newId, isPicked, toggleOption, entryLabel, linkedEntries,
 } from './model';
-import { useData, updateDay, resetDay, remoteGen } from './store';
+import { useData, updateDay, resetDay, restoreDay, dayGen } from './store';
 import { streaks, isDone, firstKey } from './stats';
 import { syncNow, getSettings } from './sync';
-import { SyncDot, AppIcon, habitArt, toast, useSaveRequest } from './ui';
+import { SyncDot, SyncAlert, AppIcon, habitArt, toast, useSaveRequest } from './ui';
+import { updateConfig } from './store';
 
 /** Color de cada sección: clase de la tarjeta y tinta del check marcado. */
 const TONE: Record<GroupId, { cls: string; ink: string }> = {
@@ -15,6 +16,35 @@ const TONE: Record<GroupId, { cls: string; ink: string }> = {
   mente: { cls: 't-purple', ink: '#47308F' },
   entrenamiento: { cls: 't-orange', ink: '#B2470D' },
 };
+
+const WELCOME_KEY = 'habitos-welcome';
+
+/** Primera vez: qué es esto y cómo se puntúa, en 20 segundos. */
+function Welcome({ onDone }: { onDone: () => void }) {
+  const data = useData();
+  const [name, setName] = useState(data.config.name ?? '');
+  const finish = (e?: Event) => {
+    e?.preventDefault();
+    const v = name.trim();
+    if (v && v !== data.config.name) updateConfig((c) => { c.name = v.slice(0, 24); });
+    onDone();
+  };
+  return (
+    <section class="welcome" aria-labelledby="welcome-t">
+      <h2 id="welcome-t">¡Bienvenido a tu dojo!</h2>
+      <ol>
+        <li><b>Marca tus hábitos</b> cada día tocando cada tarjeta. Cada uno da puntos de ki.</li>
+        <li><b>Tu nota del día</b> llena la barra de ki y te sube de rango: Aprendiz, Guerrero, Élite y Legendario.</li>
+        <li><b>Llega a {data.config.threshold} puntos</b> para mantener la racha. Tienes un comodín por semana.</li>
+        <li><b>Todo se guarda solo.</b> Pulsa GUARDAR para celebrar el día.</li>
+      </ol>
+      <form class="addrow" onSubmit={finish}>
+        <input class="field" maxLength={24} placeholder="¿Cómo te llamas? (opcional)" aria-label="Tu nombre" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        <button class="btn primary" type="submit">Empezar</button>
+      </form>
+    </section>
+  );
+}
 
 function relDay(k: string, today: string) {
   if (k === today) return 'Hoy';
@@ -44,6 +74,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   const [open, setOpen] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetGen, setResetGen] = useState(0);
+  const [showWelcome, setShowWelcome] = useState(() => !localStorage.getItem(WELCOME_KEY) && !Object.keys(data.days).length);
   const resetRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (confirmReset) resetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -116,6 +147,14 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
 
   const save = () => {
     setOpen(null);
+    if (!filled) {
+      // Nada que celebrar todavía: llevar al primer hábito
+      const first = habits[0];
+      toast(dateKey === today ? 'Aún no has marcado nada hoy' : 'Este día aún no tiene hábitos marcados', first ? {
+        action: { label: 'Empezar', run: () => { setOpen(first.id); requestAnimationFrame(() => document.getElementById(`card-${first.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })); } },
+      } : {});
+      return;
+    }
     setCelebrate(true);
     if (navigator.vibrate) navigator.vibrate([20, 40, 60]);
     if (getSettings()) syncNow();
@@ -123,14 +162,16 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   useSaveRequest(save);
 
   const rel = relDay(dateKey, today);
-  const inputsKey = `${dateKey}:${remoteGen}:${resetGen}`;
+  const inputsKey = `${dateKey}:${dayGen(dateKey)}:${resetGen}`;
   const hasData = !!day && (Object.keys(day.h).length > 0 || !!day.acts?.length || day.weight != null || !!day.bp || !!day.goals?.length || !!day.note);
   const doReset = () => {
-    resetDay(dateKey);
+    const before = day ? JSON.parse(JSON.stringify(day)) : undefined;
+    const k = dateKey;
+    resetDay(k);
     setResetGen((n) => n + 1);
     setConfirmReset(false);
     setOpen(null);
-    toast('Día reiniciado: sin datos');
+    toast('Día reiniciado: sin datos', { action: { label: 'Deshacer', run: () => { restoreDay(k, before); setResetGen((n) => n + 1); } } });
     if (navigator.vibrate) navigator.vibrate(30);
   };
   const dayName = rel ? rel.toLowerCase() : longDate(dateKey);
@@ -152,6 +193,9 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
           <span><b>{c.name ? `GUERRERO: ${c.name.toUpperCase()}` : 'GUERRERO'}</b><small style={{ color: rank.color }}>PODER {power} · {rank.name}</small></span>
         </div>
       </header>
+
+      <SyncAlert onFix={goSettings} />
+      {showWelcome ? <Welcome onDone={() => { localStorage.setItem(WELCOME_KEY, '1'); setShowWelcome(false); }} /> : null}
 
       <div class="titlebox">
         <h1 class="mega">ENTRENAMIENTO</h1>
@@ -205,7 +249,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
               const art = habitArt(h.id);
               const isOpen = open === h.id;
               return (
-                <div class={`hcard ${tone.cls} ${isOpen ? 'open' : ''}`} key={h.id}>
+                <div class={`hcard ${tone.cls} ${isOpen ? 'open' : ''}`} key={h.id} id={`card-${h.id}`}>
                   <div class="slab"><HexBg /></div>
                   <button class="head" aria-expanded={isOpen} aria-controls={`opts-${h.id}`} onClick={() => setOpen(isOpen ? null : h.id)}>
                     <span class="ibox">
@@ -260,7 +304,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
         {confirmReset ? (
           <div class="reset-box" role="alertdialog" aria-labelledby="reset-t" aria-describedby="reset-d">
             <b id="reset-t">¿Reiniciar {dayName}?</b>
-            <span id="reset-d">Se borra todo lo de este día: hábitos, actividades, peso, tensión, misiones y nota. Queda como si no hubieras introducido nada. No se puede deshacer.</span>
+            <span id="reset-d">Se borra todo lo de este día: hábitos, actividades, peso, tensión, misiones y nota. Queda como si no hubieras introducido nada. Podrás deshacerlo durante unos segundos.</span>
             <div class="btn-row">
               <button class="btn ghost" onClick={() => setConfirmReset(false)}>Cancelar</button>
               <button class="btn danger-fill" onClick={doReset}>Sí, borrar el día</button>
@@ -321,10 +365,11 @@ function Measures({ dateKey }: { dateKey: string }) {
         <div class="lbl">
           <span id="bp-lbl">Tensión</span>
           <div class="bp" role="group" aria-labelledby="bp-lbl">
-            <input class="field" inputMode="numeric" placeholder="120" aria-label="Sistólica" value={s} onInput={(e) => { setS((e.target as HTMLInputElement).value); commitBp(); }} />
-            <span class="slash">/</span>
-            <input class="field" inputMode="numeric" placeholder="80" aria-label="Diastólica" value={di} onInput={(e) => { setDi((e.target as HTMLInputElement).value); commitBp(); }} />
+            <input class="field" inputMode="numeric" placeholder="120" aria-label="Tensión alta (sistólica)" value={s} onInput={(e) => { setS((e.target as HTMLInputElement).value); commitBp(); }} />
+            <span class="slash" aria-hidden="true">/</span>
+            <input class="field" inputMode="numeric" placeholder="80" aria-label="Tensión baja (diastólica)" value={di} onInput={(e) => { setDi((e.target as HTMLInputElement).value); commitBp(); }} />
           </div>
+          {!!s.trim() !== !!di.trim() ? <small class="fieldhint">Pon las dos cifras para guardarla</small> : null}
         </div>
       </div>
     </section>
@@ -357,7 +402,12 @@ function Missions({ dateKey }: { dateKey: string }) {
     const g = x.goals.find((y) => y.id === id);
     if (g?.done) toast('¡Misión cumplida!');
   });
-  const remove = (id: string) => updateDay(dateKey, (x) => { x.goals = (x.goals ?? []).filter((g) => g.id !== id); });
+  const remove = (id: string) => {
+    const i = goals.findIndex((g) => g.id === id);
+    const g = goals[i];
+    updateDay(dateKey, (x) => { x.goals = (x.goals ?? []).filter((y) => y.id !== id); });
+    if (g) toast('Misión borrada', { action: { label: 'Deshacer', run: () => updateDay(dateKey, (x) => { const l = [...(x.goals ?? [])]; if (!l.some((y) => y.id === g.id)) l.splice(Math.min(i, l.length), 0, g); x.goals = l; }) } });
+  };
   const bring = () => updateDay(dateKey, (x) => {
     x.goals = [...(x.goals ?? []), ...pending.map((g) => ({ id: newId('g'), text: g.text, done: false }))];
   });

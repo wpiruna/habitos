@@ -190,3 +190,28 @@ describe('reiniciar un día', () => {
     }
   });
 });
+
+describe('copias dañadas', () => {
+  it('descarta lo que no es válido sin romperse', () => {
+    const d = normalizeData({
+      config: { habits: [{ id: 'x', label: 'X', group: 'raro', options: [{ id: 'a', label: 'A', pts: 1 }, { id: 'b', label: 'B', pts: 'mucho' }] }, { nope: 1 }],
+        weeklyGoals: [null, { id: 'g', habit: 'x', minPts: 5, times: 3 }], threshold: 500, activities: ['Bici', 3] },
+      days: {
+        '2026-12-20': { h: { mad: { o: 'lt7', p: 10 }, bad: { o: 3 }, nul: null }, weight: 'x', bp: { s: 120 }, goals: [{ text: 'ok' }, 5], note: 7, u: 'ayer' },
+        'basura': { h: {} },
+      },
+    });
+    expect([d.config.habits[0].id, d.config.habits[0].group, d.config.habits[0].options.length]).toEqual(['x', 'mente', 1]);
+    expect(d.config.threshold).toBe(60);
+    expect(d.config.activities).toEqual(['Bici']);
+    expect(d.config.weeklyGoals.length).toBe(1);
+    const day = d.days['2026-12-20'];
+    expect(day.h).toEqual({ mad: { o: 'lt7', p: 10 } });
+    expect(day.weight).toBeUndefined();
+    expect(day.bp).toBeUndefined();
+    expect(day.goals!.length).toBe(1);
+    expect(day.note).toBeUndefined();
+    expect(day.u).toBe(0);
+    expect(d.days['basura']).toBeUndefined();
+  });
+});

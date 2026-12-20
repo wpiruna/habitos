@@ -4,7 +4,7 @@ import { useData, updateConfig, getData, setData, wipeLocal } from './store';
 import { getSettings, saveSettings, syncNow, testConnection, useSync, SyncSettings } from './sync';
 import { mergeData, serialize, parse } from './merge';
 import { goalLabel } from './stats';
-import { Header, Switch, toast, syncText } from './ui';
+import { Header, Switch, toast, syncText, ask } from './ui';
 
 // ---------- Instalación ----------
 let installEvt: any = null;
@@ -52,7 +52,7 @@ function SyncSection() {
   const last = sync.last ? new Date(sync.last).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : null;
 
   return (
-    <section class="card">
+    <section class="card" id="sync">
       <h2 class="h2">SINCRONIZACIÓN</h2>
       {current ? (
         <>
@@ -63,7 +63,7 @@ function SyncSection() {
           </div>
           <div class="btn-row">
             <button class="btn primary" disabled={sync.status === 'syncing'} onClick={() => syncNow()}>Sincronizar ahora</button>
-            <button class="btn ghost" onClick={() => { if (confirm('¿Desconectar este dispositivo de GitHub? Los datos siguen en el dispositivo y en el repositorio.')) { saveSettings(null); setForm({ ...form, token: '' }); } }}>Desconectar</button>
+            <button class="btn ghost" onClick={async () => { if (await ask({ title: '¿Desconectar este dispositivo?', body: 'Dejará de sincronizarse con GitHub. Tus datos siguen en este dispositivo y en el repositorio.', ok: 'Desconectar' })) { saveSettings(null); setForm({ ...form, token: '' }); toast('Dispositivo desconectado de GitHub'); } }}>Desconectar</button>
           </div>
         </>
       ) : (
@@ -139,11 +139,11 @@ function Backup() {
     try {
       const imported = parse(await f.text());
       const n = Object.keys(imported.days).length;
-      if (!confirm(`Se fusionarán ${n} días de la copia con tus datos actuales (gana la versión más reciente de cada día). ¿Continuar?`)) return;
+      if (!(await ask({ title: `¿Importar ${n} ${n === 1 ? 'día' : 'días'}?`, body: 'Se fusionarán con tus datos actuales. Si un día está en los dos sitios, se queda la versión modificada más recientemente.', ok: 'Importar' }))) return;
       setData(mergeData(getData(), imported), { local: true });
       toast(`Copia importada: ${n} días`);
     } catch (err: any) {
-      alert('No se pudo importar: ' + (err?.message || err));
+      await ask({ title: 'No se pudo importar', body: `El archivo no parece una copia válida de Hábitos (${err?.message || err}).`, ok: 'Entendido', cancel: null });
     }
   };
   return (
@@ -182,7 +182,7 @@ function WeeklyGoals() {
             <div class="inside">
               <label class="lbl">Hábito
                 <select class="field" value={g.habit} onChange={(e) => { const id = (e.target as HTMLSelectElement).value; const nh = c.habits.find((x) => x.id === id); upd(g.id, { habit: id, minPts: nh ? maxPts(nh) : 10 }); }}>
-                  {habits.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                  {(habits.some((x) => x.id === g.habit) || !h ? habits : [h, ...habits]).map((x) => <option key={x.id} value={x.id}>{x.label}{x.active ? '' : ' (oculto)'}</option>)}
                 </select>
               </label>
               <label class="lbl">Como mínimo
@@ -251,7 +251,11 @@ function HabitsEditor() {
               <button class="btn ghost small" onClick={() => upd(h.id, (x) => { x.options.push({ id: newId('o'), label: 'Nueva', pts: 5 }); })}>+ Opción</button>
               <button class="btn ghost small" disabled={i === 0} onClick={() => move(h.id, -1)}>Subir</button>
               <button class="btn ghost small" disabled={i === c.habits.length - 1} onClick={() => move(h.id, 1)}>Bajar</button>
-              {!h.builtin ? <button class="btn danger small" onClick={() => { if (confirm(`¿Eliminar «${h.label}»? Los días pasados conservan su registro.`)) updateConfig((cc) => { cc.habits = cc.habits.filter((x) => x.id !== h.id); }); }}>Eliminar</button> : null}
+              {!h.builtin ? <button class="btn danger small" onClick={async () => {
+                if (!(await ask({ title: `¿Eliminar «${h.label}»?`, body: 'Desaparece de la lista y de sus objetivos semanales. Los días pasados conservan lo que registraste. Si solo quieres dejar de verlo, desactívalo.', ok: 'Eliminar', danger: true }))) return;
+                updateConfig((cc) => { cc.habits = cc.habits.filter((x) => x.id !== h.id); cc.weeklyGoals = cc.weeklyGoals.filter((g) => g.habit !== h.id); });
+                toast(`«${h.label}» eliminado`);
+              }}>Eliminar</button> : null}
             </div>
           </div>
         </details>
@@ -282,7 +286,11 @@ function Activities() {
       <h2 class="h2">ACTIVIDADES AERÓBICAS</h2>
       <div class="chips-free">
         {data.config.activities.map((a) => (
-          <button key={a} class="chip" aria-label={`Quitar ${a}`} onClick={() => { if (confirm(`¿Quitar «${a}» de la lista?`)) updateConfig((c) => { c.activities = c.activities.filter((x) => x !== a); }); }}>{a} ×</button>
+          <button key={a} class="chip" aria-label={`Quitar ${a}`} onClick={() => {
+            const i = data.config.activities.indexOf(a);
+            updateConfig((c) => { c.activities = c.activities.filter((x) => x !== a); });
+            toast(`«${a}» quitada`, { action: { label: 'Deshacer', run: () => updateConfig((c) => { if (!c.activities.includes(a)) c.activities.splice(Math.min(i, c.activities.length), 0, a); }) } });
+          }}>{a} ×</button>
         ))}
       </div>
       <form class="addrow" onSubmit={(e) => {
@@ -325,7 +333,7 @@ function Preferences() {
 export function Settings() {
   return (
     <div class="app">
-      <Header title="AJUSTES" onSync={() => {}} />
+      <Header title="AJUSTES" onSync={() => document.getElementById('sync')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
       <SyncSection />
       <section class="card">
         <h2 class="h2">INSTALAR LA APP</h2>
@@ -339,7 +347,10 @@ export function Settings() {
       <section class="card">
         <h2 class="h2">ZONA DE PELIGRO</h2>
         <p class="hint">Borra los datos guardados en este dispositivo. Si sincronizas con GitHub, se volverán a descargar al conectar.</p>
-        <button class="btn danger" onClick={async () => { if (confirm('¿Seguro que quieres borrar los datos de este dispositivo?')) { saveSettings(null); await wipeLocal(); toast('Datos de este dispositivo borrados'); } }}>Borrar datos de este dispositivo</button>
+        <button class="btn danger" onClick={async () => {
+          if (!(await ask({ title: '¿Borrar los datos de este dispositivo?', body: 'Se borran todos tus registros y ajustes de este dispositivo y se desconecta la sincronización. Si no tienes copia ni sincronización, se pierden para siempre.', ok: 'Borrar todo', danger: true }))) return;
+          saveSettings(null); await wipeLocal(); toast('Datos de este dispositivo borrados');
+        }}>Borrar datos de este dispositivo</button>
       </section>
       <p class="hint" style={{ textAlign: 'center', fontSize: '12px', color: 'var(--muted)' }}>Hábitos · versión {__APP_VERSION__}</p>
     </div>

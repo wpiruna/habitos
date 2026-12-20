@@ -170,18 +170,50 @@ export function emptyData(): Data {
   return { v: 1, config: defaultConfig(), days: {} };
 }
 
+const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+
+/** Deja un día solo con campos válidos: una copia dañada no debe romper la app. */
+function cleanDay(input: any): Day {
+  const d = input && typeof input === 'object' ? input : {};
+  const h: Record<string, Entry> = {};
+  if (d.h && typeof d.h === 'object') {
+    for (const [id, e] of Object.entries<any>(d.h)) {
+      if (!e || typeof e.o !== 'string' || num(e.p) == null) continue;
+      h[id] = num(e.v) != null ? { o: e.o, p: e.p, v: e.v } : { o: e.o, p: e.p };
+    }
+  }
+  const out: Day = { h, u: num(d.u) ?? 0 };
+  if (Array.isArray(d.acts)) { const a = d.acts.filter((x: unknown) => typeof x === 'string'); if (a.length) out.acts = a; }
+  if ((num(d.weight) ?? 0) > 0) out.weight = d.weight;
+  if (d.bp && (num(d.bp.s) ?? 0) > 0 && (num(d.bp.d) ?? 0) > 0) out.bp = { s: d.bp.s, d: d.bp.d };
+  if (Array.isArray(d.goals)) {
+    const g = d.goals.filter((x: any) => x && typeof x.text === 'string').map((x: any) => ({ id: typeof x.id === 'string' ? x.id : newId('g'), text: x.text, done: !!x.done }));
+    if (g.length) out.goals = g;
+  }
+  if (typeof d.note === 'string' && d.note) out.note = d.note;
+  return out;
+}
+
 /** Completa datos antiguos o importados con los campos que falten. */
 export function normalizeData(input: any): Data {
   const def = defaultConfig();
   const c = (input && input.config) || {};
-  const hasHabits = Array.isArray(c.habits) && c.habits.length > 0;
+  // Hábitos válidos: con id, nombre y al menos una opción con puntos (sección desconocida → Mente)
+  const okGroup = (g: unknown) => GROUPS.some((x) => x.id === g);
+  const habitsIn: Habit[] = Array.isArray(c.habits) ? c.habits.filter((h: any) => h && typeof h.id === 'string' && typeof h.label === 'string' && Array.isArray(h.options))
+    .map((h: any) => ({ ...h, group: okGroup(h.group) ? h.group : 'mente', active: h.active !== false,
+      options: h.options.filter((o: any) => o && typeof o.id === 'string' && typeof o.label === 'string' && Number.isFinite(o.pts)) }))
+    .filter((h: Habit) => h.options.length >= 1) : [];
+  const hasHabits = habitsIn.length > 0;
   const config: Config = {
-    habits: hasHabits ? c.habits : def.habits,
-    activities: Array.isArray(c.activities) ? c.activities : def.activities,
-    weeklyGoals: Array.isArray(c.weeklyGoals) ? c.weeklyGoals : def.weeklyGoals,
-    weightGoal: typeof c.weightGoal === 'number' ? c.weightGoal : undefined,
+    habits: hasHabits ? habitsIn : def.habits,
+    activities: Array.isArray(c.activities) ? c.activities.filter((a: unknown) => typeof a === 'string' && a.trim()) : def.activities,
+    weeklyGoals: Array.isArray(c.weeklyGoals)
+      ? c.weeklyGoals.filter((g: any) => g && typeof g.id === 'string' && typeof g.habit === 'string' && Number.isFinite(g.minPts) && Number.isFinite(g.times))
+      : def.weeklyGoals,
+    weightGoal: typeof c.weightGoal === 'number' && c.weightGoal > 0 ? c.weightGoal : undefined,
     name: typeof c.name === 'string' && c.name.trim() ? c.name.trim().slice(0, 24) : undefined,
-    threshold: typeof c.threshold === 'number' ? c.threshold : def.threshold,
+    threshold: typeof c.threshold === 'number' && c.threshold > 0 && c.threshold <= 100 ? c.threshold : def.threshold,
     cv: hasHabits ? (typeof c.cv === 'number' ? c.cv : 1) : CONFIG_VERSION,
     u: typeof c.u === 'number' ? c.u : 0,
   };
@@ -189,8 +221,7 @@ export function normalizeData(input: any): Data {
   const src = (input && input.days) || {};
   for (const k of Object.keys(src)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
-    const d = src[k] || {};
-    days[k] = { ...d, h: d.h && typeof d.h === 'object' ? d.h : {}, u: typeof d.u === 'number' ? d.u : 0 };
+    days[k] = cleanDay(src[k]);
   }
   return { v: 1, config: migrateConfig(config), days };
 }

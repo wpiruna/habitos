@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { activeHabits, dayScore, rangeKeys, todayKey, shortDate, addDays, weekStart, AEROBIC_ID, maxPts, isoWeek } from './model';
 import { useData } from './store';
-import { habitAverage, isDone } from './stats';
+import { habitAverage, isDone, firstKey } from './stats';
 import { Header } from './ui';
 
 const RANGES = [
@@ -73,6 +73,9 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
   const avg = recorded.length ? Math.round(recorded.reduce((a, b) => a + b, 0) / recorded.length) : 0;
   const best = recorded.length ? Math.max(...recorded) : 0;
   const doneDays = keys.filter((k) => isDone(data.days[k], c)).length;
+  // Solo cuentan los días desde que empezaste a registrar (no penaliza a quien acaba de empezar)
+  const first = firstKey(data);
+  const possible = first ? keys.filter((k) => k >= first).length : 0;
 
   const habit = habits.find((h) => h.id === habitId) ?? habits[0];
   const hVals = keys.map((k) => data.days[k]?.h[habit?.id ?? '']?.p ?? null);
@@ -118,7 +121,7 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
         <div class="stats3">
           <div class="stat"><b>{avg * 100}</b><span>media</span></div>
           <div class="stat"><b style={{ color: 'var(--gold)' }}>{best * 100}</b><span>mejor día</span></div>
-          <div class="stat"><b>{doneDays}/{range}</b><span>días cumplidos</span></div>
+          <div class="stat"><b>{possible ? `${doneDays}/${possible}` : '—'}</b><span>días cumplidos</span></div>
         </div>
         {recorded.length ? (
           <LineChart keys={keys} min={0} max={100} goal={c.threshold}
@@ -129,7 +132,7 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
       <section class="card">
         <h2 class="h2">POR HÁBITO</h2>
         <div class="chips-free" role="group" aria-label="Hábito">
-          {habits.map((h) => <button key={h.id} class={`chip blue small ${habit?.id === h.id ? 'on' : ''}`} style={{ minHeight: '38px', padding: '0 14px', fontSize: '12px' }} aria-pressed={habit?.id === h.id} onClick={() => setHabitId(h.id)}>{h.label.replace(/\s*\(.*\)/, '')}</button>)}
+          {habits.map((h) => <button key={h.id} class={`chip small ${habit?.id === h.id ? 'on' : ''}`} aria-pressed={habit?.id === h.id} onClick={() => setHabitId(h.id)}>{h.label.replace(/\s*\(.*\)/, '')}</button>)}
         </div>
         {habit ? (
           <>
@@ -188,7 +191,7 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
       <section class="card">
         <div class="card-head"><h2 class="h2">REVISIÓN SEMANAL</h2><span class="sub">semana {isoWeek(today)} vs. {isoWeek(lastStart)}</span></div>
         <table class="review">
-          <thead><tr><th>Hábito</th><th style={{ textAlign: 'right' }}>Esta</th><th style={{ textAlign: 'right' }}>Anterior</th><th /></tr></thead>
+          <thead><tr><th>Hábito</th><th style={{ textAlign: 'right' }}>Esta</th><th style={{ textAlign: 'right' }}>Anterior</th><th><span class="sr">Tendencia</span></th></tr></thead>
           <tbody>
             {habits.map((h) => {
               const a = habitAverage(data, h.id, thisWeek);
@@ -199,7 +202,7 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
                   <td>{h.label.replace(/\s*\(.*\)/, '')}</td>
                   <td class="n">{a == null ? '—' : a.toFixed(1).replace('.', ',')}</td>
                   <td class="n" style={{ color: 'var(--muted)' }}>{b == null ? '—' : b.toFixed(1).replace('.', ',')}</td>
-                  <td class={`n ${diff == null || Math.abs(diff) < 0.5 ? '' : diff > 0 ? 'up' : 'down'}`}>{diff == null || Math.abs(diff) < 0.5 ? '=' : diff > 0 ? '▲' : '▼'}</td>
+                  <td class={`n ${diff == null || Math.abs(diff) < 0.5 ? '' : diff > 0 ? 'up' : 'down'}`} aria-label={diff == null || Math.abs(diff) < 0.5 ? 'igual' : diff > 0 ? 'mejor' : 'peor'}>{diff == null || Math.abs(diff) < 0.5 ? '=' : diff > 0 ? '▲' : '▼'}</td>
                 </tr>
               );
             })}
