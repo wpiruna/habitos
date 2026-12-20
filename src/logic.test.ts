@@ -137,3 +137,19 @@ describe('cambios v2: ritmos circadianos, sol y aeróbico', () => {
     expect(normalizeData(JSON.parse(JSON.stringify(m))).config.u).toBe(m.config.u);
   });
 });
+
+describe('reiniciar un día', () => {
+  it('el día vacío más reciente gana al sincronizar y no vuelven los datos', () => {
+    const remote = emptyData();
+    remote.days['2026-12-20'] = { h: { mad: { o: '7-8', p: 7 } }, weight: 78.4, note: 'prueba', u: 100 };
+    const local = emptyData();
+    local.days['2026-12-20'] = { h: {}, u: 200 };
+    for (const m of [mergeData(local, remote), mergeData(remote, local)]) {
+      const d = parse(serialize(m)).days['2026-12-20'];
+      expect(d.h).toEqual({});
+      expect(d.weight).toBeUndefined();
+      expect(d.note).toBeUndefined();
+      expect(dayScore(d, m.config)).toBe(0);
+    }
+  });
+});

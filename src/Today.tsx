@@ -3,7 +3,7 @@ import {
   GROUPS, AEROBIC_ID, GroupId, activeHabits, dayScore, filledCount, rankFor, todayKey, addDays, weekStart, longDate,
   DAY_LETTERS, Habit, Option, newId, isPicked, toggleOption, entryLabel,
 } from './model';
-import { useData, updateDay, remoteGen } from './store';
+import { useData, updateDay, resetDay, remoteGen } from './store';
 import { streaks, isDone, firstKey } from './stats';
 import { syncNow, getSettings } from './sync';
 import { SyncDot, AppIcon, habitArt, toast, useSaveRequest } from './ui';
@@ -42,9 +42,15 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   const filled = filledCount(day, c);
   const [celebrate, setCelebrate] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetGen, setResetGen] = useState(0);
+  const resetRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (confirmReset) resetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [confirmReset]);
 
   // Al cambiar de día se cierran las tarjetas abiertas
-  useEffect(() => { setOpen(null); }, [dateKey]);
+  useEffect(() => { setOpen(null); setConfirmReset(false); }, [dateKey]);
 
   // Destello de la barra de ki al subir de rango
   const kiRef = useRef<HTMLDivElement>(null);
@@ -113,7 +119,17 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   useSaveRequest(save);
 
   const rel = relDay(dateKey, today);
-  const inputsKey = `${dateKey}:${remoteGen}`;
+  const inputsKey = `${dateKey}:${remoteGen}:${resetGen}`;
+  const hasData = !!day && (Object.keys(day.h).length > 0 || !!day.acts?.length || day.weight != null || !!day.bp || !!day.goals?.length || !!day.note);
+  const doReset = () => {
+    resetDay(dateKey);
+    setResetGen((n) => n + 1);
+    setConfirmReset(false);
+    setOpen(null);
+    toast('Día reiniciado: sin datos');
+    if (navigator.vibrate) navigator.vibrate(30);
+  };
+  const dayName = rel ? rel.toLowerCase() : longDate(dateKey);
   const power = (score * 100).toLocaleString('es-ES');
   const kiMsg = next ? `¡A por el rango ${next.name}! Faltan ${next.min - score} puntos` : '¡Poder legendario desbloqueado!';
 
@@ -234,6 +250,23 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
         <h2 class="sect"><span>Registro del día</span><i /></h2>
         <Measures key={inputsKey} dateKey={dateKey} />
         <Missions key={`m-${inputsKey}`} dateKey={dateKey} />
+      </section>
+
+      <section class="reset" ref={resetRef}>
+        {confirmReset ? (
+          <div class="reset-box" role="alertdialog" aria-labelledby="reset-t" aria-describedby="reset-d">
+            <b id="reset-t">¿Reiniciar {dayName}?</b>
+            <span id="reset-d">Se borra todo lo de este día: hábitos, actividades, peso, tensión, misiones y nota. Queda como si no hubieras introducido nada. No se puede deshacer.</span>
+            <div class="btn-row">
+              <button class="btn ghost" onClick={() => setConfirmReset(false)}>Cancelar</button>
+              <button class="btn danger-fill" onClick={doReset}>Sí, borrar el día</button>
+            </div>
+          </div>
+        ) : (
+          <button class="btn danger" disabled={!hasData} onClick={() => setConfirmReset(true)}>
+            {hasData ? 'Reiniciar este día' : 'Este día está vacío'}
+          </button>
+        )}
       </section>
 
       <p class="hint center">Todo se guarda solo al tocarlo. El botón GUARDAR celebra el día{getSettings() ? ' y sincroniza al momento' : ''}.</p>

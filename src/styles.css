@@ -221,6 +221,13 @@ select.field { appearance: none; }
 .hcard .hint { color: #EAE4FF; }
 .hcard .btn { background: rgba(0,0,0,.3); }
 .hcard .btn.ghost { border-color: rgba(255,255,255,.4); color: #fff; background: none; }
+.reset { display: flex; flex-direction: column; margin-top: 8px; }
+.reset > .btn { width: 100%; background: rgba(8,16,41,.85); }
+.reset-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: rgba(40,10,20,.92); border: 2px solid var(--red); }
+.reset-box b { font: 800 16px var(--body); color: #FFD0D7; }
+.reset-box span { font-size: 13px; line-height: 1.45; color: #F3D5DA; }
+.reset-box .btn-row .btn { flex: 1; }
+.btn.danger-fill { background: var(--red); color: #22030A; font-weight: 700; }
 .hint.center { text-align: center; font-size: 12px; color: var(--muted); }
 @keyframes glow { from { filter: brightness(.92); } to { filter: brightness(1.22); } }
 @keyframes kiflash { 0% { box-shadow: 0 0 40px 10px #FFF3C4; } 100% { box-shadow: 0 0 14px rgba(255,201,60,.45); } }

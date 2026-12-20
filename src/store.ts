@@ -61,6 +61,11 @@ export function updateDay(key: string, fn: (d: Day) => void) {
   setData({ ...data, days: { ...data.days, [key]: copy } }, { local: true });
 }
 
+/** Deja el día sin datos. Se guarda como día vacío (no se borra) para que la sincronización no lo resucite. */
+export function resetDay(key: string) {
+  setData({ ...data, days: { ...data.days, [key]: { h: {}, u: Date.now() } } }, { local: true });
+}
+
 export function updateConfig(fn: (c: Config) => void) {
   const copy: Config = JSON.parse(JSON.stringify(data.config));
   fn(copy);
