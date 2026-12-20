@@ -7,6 +7,8 @@ const KEY = 'habitos-data-v1';
 
 let data: Data = emptyData();
 let ready = false;
+/** La configuración guardada se acaba de pasar al esquema nuevo. */
+export let migrated = false;
 /** Sube cada vez que llegan datos de otro dispositivo, para refrescar los campos de texto. */
 export let remoteGen = 0;
 
@@ -33,7 +35,11 @@ export function flushPersist() {
 export async function loadData() {
   try {
     const stored = await get(KEY);
-    if (stored) data = normalizeData(stored);
+    if (stored) {
+      data = normalizeData(stored);
+      // Guardar ya migrado: si la configuración cambió de esquema, hay que subirla también.
+      if (data.config.cv !== stored?.config?.cv) { await set(KEY, data).catch(() => {}); migrated = true; }
+    }
   } catch { /* sin IndexedDB: seguimos en memoria */ }
   ready = true;
   emit();

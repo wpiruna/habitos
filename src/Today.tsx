@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   GROUPS, AEROBIC_ID, activeHabits, dayScore, filledCount, rankFor, todayKey, addDays, weekStart, longDate,
-  DAY_LETTERS, isoWeek, Habit, Option, newId,
+  DAY_LETTERS, isoWeek, Habit, Option, newId, isPicked, toggleOption,
 } from './model';
 import { useData, updateDay, remoteGen } from './store';
 import { streaks, isDone } from './stats';
@@ -59,8 +59,8 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   };
 
   const pick = (h: Habit, o: Option) => updateDay(dateKey, (d) => {
-    if (d.h[h.id]?.o === o.id) delete d.h[h.id];
-    else d.h[h.id] = o.v != null ? { o: o.id, p: o.pts, v: o.v } : { o: o.id, p: o.pts };
+    const next = toggleOption(h, d.h[h.id], o);
+    if (next) d.h[h.id] = next; else delete d.h[h.id];
   });
   const toggleAct = (a: string) => updateDay(dateKey, (d) => {
     const s = new Set(d.acts ?? []);
@@ -157,9 +157,10 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
                     <span id={`lbl-${h.id}`}>{h.label}</span>
                     <span class={`pts ${e ? '' : 'none'}`}>{e ? `+${e.p}` : '—'}</span>
                   </div>
+                  {h.hint ? <span class="habit-hint">{h.hint}</span> : null}
                   <div class="opts" role="group" aria-labelledby={`lbl-${h.id}`}>
                     {h.options.map((o) => (
-                      <button key={o.id} class={`chip ${e?.o === o.id ? 'on' : ''}`} aria-pressed={e?.o === o.id} onClick={() => pick(h, o)}>{o.label}</button>
+                      <button key={o.id} class={`chip ${isPicked(h, e, o.id) ? 'on' : ''}`} aria-pressed={isPicked(h, e, o.id)} onClick={() => pick(h, o)}>{o.label}</button>
                     ))}
                   </div>
                   {h.id === AEROBIC_ID && c.activities.length ? (

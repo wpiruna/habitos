@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { emptyData, dayScore, rankFor, addDays, weekStart, isoWeek, Data, Day } from './model';
+import { emptyData, dayScore, rankFor, addDays, weekStart, isoWeek, Data, Day, normalizeData, toggleOption, isPicked, maxPts, CONFIG_VERSION, GROUPS } from './model';
 import { streaks, levelInfo, weeklyProgress, achievements } from './stats';
 import { mergeData, serialize, parse } from './merge';
 
-const full = (pts: number): Day => ({ h: Object.fromEntries(['mad','sol','ayu','azu','hid','alc','lec','abs','fue','aer'].map((id) => [id, { o: 'x', p: pts }])), u: 1 });
+const full = (pts: number): Day => ({ h: Object.fromEntries(['mad','aco','sol','solm','ayu','azu','hid','alc','lec','abs','fue','aer'].map((id) => [id, { o: 'x', p: pts }])), u: 1 });
 
 describe('puntuación', () => {
   it('nota 0-100 y hábitos sin marcar cuentan 0', () => {
     const c = emptyData().config;
     expect(dayScore(full(10), c)).toBe(100);
-    expect(dayScore({ h: { mad: { o: 'lt7', p: 10 } }, u: 1 }, c)).toBe(10);
+    expect(dayScore({ h: { mad: { o: 'lt7', p: 10 } }, u: 1 }, c)).toBe(8); // 10 de 120 puntos posibles
     expect(dayScore(undefined, c)).toBe(0);
   });
   it('rangos', () => {
@@ -92,5 +92,48 @@ describe('sincronización', () => {
     const text = serialize(a);
     expect(serialize(parse(text))).toBe(text);
     expect(parse(text).days['2026-12-19'].note).toBe('ñandú «día»');
+  });
+});
+
+describe('cambios v2: ritmos circadianos, sol y aeróbico', () => {
+  it('secciones renombradas y hábitos nuevos por defecto', () => {
+    expect(GROUPS.find((g) => g.id === 'despertar')!.label).toBe('Ritmos circadianos');
+    expect(GROUPS.find((g) => g.id === 'combustible')!.label).toBe('Alimentación');
+    const ids = emptyData().config.habits.map((h) => h.id);
+    expect(ids.slice(0, 4)).toEqual(['mad', 'aco', 'sol', 'solm']);
+  });
+  it('sol por momentos: cada tramo marcado suma', () => {
+    const h = emptyData().config.habits.find((x) => x.id === 'solm')!;
+    expect(maxPts(h)).toBe(10);
+    let e = toggleOption(h, undefined, h.options[0]);
+    e = toggleOption(h, e, h.options[2]);
+    expect(e!.p).toBe(7);
+    expect(isPicked(h, e, 'manana') && isPicked(h, e, 'tarde') && !isPicked(h, e, 'mediodia')).toBe(true);
+    e = toggleOption(h, e, h.options[0]);
+    e = toggleOption(h, e, h.options[2]);
+    expect(e).toBeUndefined();
+  });
+  it('aeróbico en tramos de 30 min a 1 h 30, con minutos', () => {
+    const h = emptyData().config.habits.find((x) => x.id === 'aer')!;
+    expect(h.options.map((o) => o.v)).toEqual([0, 30, 60, 90]);
+    expect(toggleOption(h, undefined, h.options[3])).toEqual({ o: '90m', p: 10, v: 90 });
+  });
+  it('migra una configuración antigua sin perder días ni ajustes', () => {
+    const old: any = emptyData();
+    old.config.cv = undefined;
+    old.config.u = 5;
+    old.config.habits = old.config.habits.filter((h: any) => h.id !== 'aco' && h.id !== 'solm');
+    old.config.habits.find((h: any) => h.id === 'lec').label = 'Leer';
+    old.config.habits.find((h: any) => h.id === 'aer').options = [{ id: '30', label: '30′', pts: 7, v: 30 }];
+    old.days['2026-12-19'] = { h: { sol: { o: 'gt30', p: 10 } }, u: 3 };
+    const m = normalizeData(JSON.parse(JSON.stringify(old)));
+    expect(m.config.cv).toBe(CONFIG_VERSION);
+    expect(m.config.u).toBeGreaterThan(5);
+    expect(m.config.habits.map((h) => h.id).slice(0, 4)).toEqual(['mad', 'aco', 'sol', 'solm']);
+    expect(m.config.habits.find((h) => h.id === 'lec')!.label).toBe('Leer');
+    expect(m.config.habits.find((h) => h.id === 'aer')!.options.length).toBe(4);
+    expect(m.days['2026-12-19'].h.sol.p).toBe(10);
+    // ya migrada: no vuelve a cambiar
+    expect(normalizeData(JSON.parse(JSON.stringify(m))).config.u).toBe(m.config.u);
   });
 });

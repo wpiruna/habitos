@@ -97,6 +97,7 @@ a:hover { color: var(--orange); }
 .habit-head span { font-weight: 500; font-size: 15px; }
 .habit-head .pts { font: 400 19px var(--display); letter-spacing: .5px; color: var(--blue); }
 .habit-head .pts.none { color: #4A5582; }
+.habit-hint { font-size: 12px; color: var(--muted); margin-top: -4px; }
 .opts { display: flex; gap: 2px; flex-wrap: wrap; }
 .chip { flex: 1 1 0; min-width: 56px; min-height: 44px; border: 0; background: var(--chip); color: var(--soft); font: 500 13px var(--body); clip-path: polygon(9% 0, 100% 0, 91% 100%, 0 100%); cursor: pointer; padding: 0 6px; transition: background .15s, transform .1s; }
 .chip:active { transform: scale(.96); }

@@ -9,6 +9,10 @@ export type Habit = {
   options: Option[];
   active: boolean;
   builtin?: boolean;
+  /** Se pueden marcar varias opciones; los puntos se suman. */
+  multi?: boolean;
+  /** Aclaración que se muestra bajo el nombre. */
+  hint?: string;
 };
 /** Lo que se registra de un hábito en un día: opción elegida, sus puntos y (si aplica) su valor numérico. */
 export type Entry = { o: string; p: number; v?: number };
@@ -31,13 +35,15 @@ export type Config = {
   weightGoal?: number;
   /** Puntuación mínima para que un día cuente para la racha. */
   threshold: number;
+  /** Versión del esquema de hábitos, para migrar configuraciones antiguas. */
+  cv?: number;
   u: number;
 };
 export type Data = { v: 1; config: Config; days: Record<string, Day> };
 
 export const GROUPS: { id: GroupId; label: string }[] = [
-  { id: 'despertar', label: 'Al despertar' },
-  { id: 'combustible', label: 'Combustible' },
+  { id: 'despertar', label: 'Ritmos circadianos' },
+  { id: 'combustible', label: 'Alimentación' },
   { id: 'mente', label: 'Mente' },
   { id: 'entrenamiento', label: 'Entrenamiento' },
 ];
@@ -65,11 +71,22 @@ export function defaultConfig(): Config {
         { id: '9-10', label: '9–10', pts: 3 },
         { id: 'gt10', label: '>10', pts: 1 },
       ] },
-      { id: 'sol', label: 'Sol', group: 'despertar', active: true, builtin: true, options: [
+      { id: 'aco', label: 'Acostarse', group: 'despertar', active: true, builtin: true, hint: 'La hora a la que te acuestas esa noche', options: [
+        { id: 'lt22', label: '<22h', pts: 10 },
+        { id: '22-23', label: '22–23', pts: 7 },
+        { id: '23-24', label: '23–00', pts: 4 },
+        { id: 'gt24', label: '>00h', pts: 1 },
+      ] },
+      { id: 'sol', label: 'Sol: tiempo', group: 'despertar', active: true, builtin: true, options: [
         { id: 'nada', label: 'Nada', pts: 1 },
-        { id: 'lt10', label: '<10′', pts: 4 },
-        { id: '10-30', label: '10–30′', pts: 7 },
-        { id: 'gt30', label: '>30′', pts: 10 },
+        { id: '15-45', label: '15–45′', pts: 4 },
+        { id: '45-90', label: '45–90′', pts: 7 },
+        { id: 'gt90', label: '>90′', pts: 10 },
+      ] },
+      { id: 'solm', label: 'Sol: momento del día', group: 'despertar', active: true, builtin: true, multi: true, hint: 'Puedes marcar varios: cada tramo suma', options: [
+        { id: 'manana', label: 'Mañana', pts: 4 },
+        { id: 'mediodia', label: 'Mediodía', pts: 3 },
+        { id: 'tarde', label: 'Tarde', pts: 3 },
       ] },
       { id: 'ayu', label: 'Ayuno', group: 'combustible', active: true, builtin: true, options: [
         { id: 'lt13', label: '<13h', pts: 2 },
@@ -89,26 +106,49 @@ export function defaultConfig(): Config {
       ] },
       { id: 'abs', label: 'Abdominales', group: 'entrenamiento', active: true, builtin: true, options: yesNo() },
       { id: 'fue', label: 'Fuerza', group: 'entrenamiento', active: true, builtin: true, options: yesNo() },
-      { id: AEROBIC_ID, label: 'Aeróbico (minutos)', group: 'entrenamiento', active: true, builtin: true, options: [
-        { id: '0', label: 'No', pts: 1, v: 0 },
-        { id: '15', label: '15′', pts: 4, v: 15 },
-        { id: '30', label: '30′', pts: 7, v: 30 },
-        { id: '45', label: '45′', pts: 9, v: 45 },
-        { id: '60', label: '60′+', pts: 10, v: 60 },
+      { id: AEROBIC_ID, label: 'Aeróbico', group: 'entrenamiento', active: true, builtin: true, hint: 'Puntúa el tiempo; el tipo de actividad no cambia la nota', options: [
+        { id: 'no', label: 'No', pts: 1, v: 0 },
+        { id: '30m', label: '30′', pts: 5, v: 30 },
+        { id: '1h', label: '1 h', pts: 8, v: 60 },
+        { id: '90m', label: '1 h 30', pts: 10, v: 90 },
       ] },
     ],
     activities: ['Bici', 'Elíptica', 'Correr', 'Nadar', 'Waterpolo'],
     weeklyGoals: [
       { id: 'wg-fue', habit: 'fue', minPts: 10, times: 3 },
       { id: 'wg-ayu', habit: 'ayu', minPts: 7, times: 5 },
-      { id: 'wg-aer', habit: AEROBIC_ID, minPts: 7, times: 4 },
+      { id: 'wg-aer', habit: AEROBIC_ID, minPts: 5, times: 4 },
       { id: 'wg-lec', habit: 'lec', minPts: 6, times: 4 },
       { id: 'wg-alc', habit: 'alc', minPts: 10, times: 6 },
       { id: 'wg-mad', habit: 'mad', minPts: 7, times: 5 },
     ],
     threshold: 60,
+    cv: CONFIG_VERSION,
     u: 0,
   };
+}
+
+export const CONFIG_VERSION = 2;
+
+/**
+ * Lleva una configuración guardada al esquema actual.
+ * v2: «Al despertar» pasa a ritmos circadianos (Acostarse, Sol en tiempo + momento del día)
+ * y el aeróbico se mide en tramos de 30 min a 1 h 30.
+ */
+export function migrateConfig(c: Config): Config {
+  if ((c.cv ?? 1) >= CONFIG_VERSION) return c;
+  const def = defaultConfig().habits;
+  const fresh = (id: string) => def.find((h) => h.id === id)!;
+  const habits = c.habits.map((h) => (h.builtin && (h.id === 'sol' || h.id === AEROBIC_ID) ? { ...fresh(h.id), active: h.active } : h));
+  const insertAfter = (id: string, after: string) => {
+    if (habits.some((h) => h.id === id)) return;
+    const i = habits.findIndex((h) => h.id === after);
+    habits.splice(i < 0 ? habits.length : i + 1, 0, fresh(id));
+  };
+  insertAfter('aco', 'mad');
+  insertAfter('solm', 'sol');
+  const weeklyGoals = c.weeklyGoals.map((g) => (g.id === 'wg-aer' && g.habit === AEROBIC_ID ? { ...g, minPts: 5 } : g));
+  return { ...c, habits, weeklyGoals, cv: CONFIG_VERSION, u: Math.max(Date.now(), (c.u ?? 0) + 1) };
 }
 
 export function emptyData(): Data {
@@ -119,12 +159,14 @@ export function emptyData(): Data {
 export function normalizeData(input: any): Data {
   const def = defaultConfig();
   const c = (input && input.config) || {};
+  const hasHabits = Array.isArray(c.habits) && c.habits.length > 0;
   const config: Config = {
-    habits: Array.isArray(c.habits) && c.habits.length ? c.habits : def.habits,
+    habits: hasHabits ? c.habits : def.habits,
     activities: Array.isArray(c.activities) ? c.activities : def.activities,
     weeklyGoals: Array.isArray(c.weeklyGoals) ? c.weeklyGoals : def.weeklyGoals,
     weightGoal: typeof c.weightGoal === 'number' ? c.weightGoal : undefined,
     threshold: typeof c.threshold === 'number' ? c.threshold : def.threshold,
+    cv: hasHabits ? (typeof c.cv === 'number' ? c.cv : 1) : CONFIG_VERSION,
     u: typeof c.u === 'number' ? c.u : 0,
   };
   const days: Record<string, Day> = {};
@@ -134,13 +176,35 @@ export function normalizeData(input: any): Data {
     const d = src[k] || {};
     days[k] = { ...d, h: d.h && typeof d.h === 'object' ? d.h : {}, u: typeof d.u === 'number' ? d.u : 0 };
   }
-  return { v: 1, config, days };
+  return { v: 1, config: migrateConfig(config), days };
 }
 
 // ---------- Puntuación ----------
 
 export const activeHabits = (c: Config) => c.habits.filter((h) => h.active);
-export const maxPts = (h: Habit) => h.options.reduce((m, o) => Math.max(m, o.pts), 0);
+export const maxPts = (h: Habit) => (h.multi
+  ? h.options.reduce((s, o) => s + o.pts, 0)
+  : h.options.reduce((m, o) => Math.max(m, o.pts), 0));
+
+/** ¿Está marcada esta opción en lo registrado? (en hábitos múltiples, `o` lleva los ids separados por comas) */
+export const isPicked = (h: Habit, e: Entry | undefined, optionId: string) =>
+  !!e && (h.multi ? e.o.split(',').includes(optionId) : e.o === optionId);
+
+/** Nuevo registro de un hábito al tocar una opción (o undefined si queda sin marcar). */
+export function toggleOption(h: Habit, e: Entry | undefined, o: Option): Entry | undefined {
+  if (h.multi) {
+    const cur = new Set(e ? e.o.split(',').filter(Boolean) : []);
+    if (cur.has(o.id)) cur.delete(o.id); else cur.add(o.id);
+    const sel = h.options.filter((x) => cur.has(x.id));
+    return sel.length ? { o: sel.map((x) => x.id).join(','), p: sel.reduce((s, x) => s + x.pts, 0) } : undefined;
+  }
+  if (e?.o === o.id) return undefined;
+  return o.v != null ? { o: o.id, p: o.pts, v: o.v } : { o: o.id, p: o.pts };
+}
+
+/** Texto de lo elegido, para exportaciones. */
+export const entryLabel = (h: Habit, e: Entry) =>
+  e.o.split(',').map((id) => h.options.find((x) => x.id === id)?.label ?? id).join(' + ');
 
 /** Nota del día de 0 a 100. Los hábitos sin marcar cuentan 0, así la nota crece a medida que registras. */
 export function dayScore(day: Day | undefined, c: Config): number {

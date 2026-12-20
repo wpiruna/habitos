@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { GROUPS, GroupId, Habit, newId, maxPts, activeHabits, dayScore, todayKey, Data } from './model';
+import { GROUPS, GroupId, Habit, newId, maxPts, activeHabits, dayScore, todayKey, Data, entryLabel } from './model';
 import { useData, updateConfig, getData, setData, wipeLocal } from './store';
 import { getSettings, saveSettings, syncNow, testConnection, useSync, SyncSettings } from './sync';
 import { mergeData, serialize, parse } from './merge';
@@ -115,7 +115,7 @@ function toCSV(d: Data) {
   const head = ['fecha', 'nota_dia', ...hs.map((h) => h.label), 'aerobico_min', 'actividades', 'peso_kg', 'tension', 'misiones_cumplidas', 'misiones', 'nota'];
   const rows = Object.keys(d.days).sort().map((k) => {
     const day = d.days[k];
-    const opt = (h: Habit) => { const e = day.h[h.id]; if (!e) return ''; const o = h.options.find((x) => x.id === e.o); return `${o?.label ?? e.o} (${e.p})`; };
+    const opt = (h: Habit) => { const e = day.h[h.id]; return e ? `${entryLabel(h, e)} (${e.p})` : ''; };
     return [k, dayScore(day, c), ...hs.map(opt), day.h.aer?.v ?? '', (day.acts ?? []).join(', '), day.weight != null ? String(day.weight).replace('.', ',') : '',
       day.bp ? `${day.bp.s}/${day.bp.d}` : '', (day.goals ?? []).filter((g) => g.done).length, (day.goals ?? []).map((g) => (g.done ? '[x] ' : '[ ] ') + g.text).join(' | '), day.note ?? ''].map(q).join(';');
   });
@@ -232,13 +232,14 @@ function HabitsEditor() {
           <summary><span style={{ color: h.active ? 'var(--text)' : 'var(--muted)' }}>{h.label}{h.active ? '' : ' (oculto)'}</span></summary>
           <div class="inside">
             <div class="toggle"><span>Activo</span><Switch on={h.active} label={`Activar ${h.label}`} onChange={(v) => upd(h.id, (x) => { x.active = v; })} /></div>
+            <div class="toggle"><span>Se pueden marcar varias opciones (suman puntos)</span><Switch on={!!h.multi} label={`Selección múltiple en ${h.label}`} onChange={(v) => upd(h.id, (x) => { if (v) x.multi = true; else delete x.multi; })} /></div>
             <label class="lbl">Nombre<input class="field" value={h.label} onChange={(e) => upd(h.id, (x) => { x.label = (e.target as HTMLInputElement).value || x.label; })} /></label>
             <label class="lbl">Sección
               <select class="field" value={h.group} onChange={(e) => upd(h.id, (x) => { x.group = (e.target as HTMLSelectElement).value as GroupId; })}>
                 {GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
               </select>
             </label>
-            <span class="sub">Opciones (texto y puntos de 0 a 10)</span>
+            <span class="sub">{h.multi ? 'Opciones (texto y puntos; se suman las marcadas)' : 'Opciones (texto y puntos de 0 a 10)'}</span>
             {h.options.map((o) => (
               <div class="optrow" key={o.id}>
                 <input class="field" aria-label="Texto de la opción" value={o.label} onChange={(e) => upd(h.id, (x) => { const y = x.options.find((z) => z.id === o.id); if (y) y.label = (e.target as HTMLInputElement).value || y.label; })} />
