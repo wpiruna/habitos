@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   GROUPS, AEROBIC_ID, GroupId, activeHabits, dayScore, filledCount, rankFor, todayKey, addDays, weekStart, longDate,
-  DAY_LETTERS, Habit, Option, newId, isPicked, toggleOption, entryLabel,
+  DAY_LETTERS, Habit, Option, newId, isPicked, toggleOption, entryLabel, linkedEntries,
 } from './model';
 import { useData, updateDay, resetDay, remoteGen } from './store';
 import { streaks, isDone, firstKey } from './stats';
@@ -83,12 +83,16 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
 
   const pick = (h: Habit, o: Option) => {
     const nextEntry = toggleOption(h, day?.h[h.id], o);
-    updateDay(dateKey, (d) => { if (nextEntry) d.h[h.id] = nextEntry; else delete d.h[h.id]; });
+    const linked = linkedEntries(c, h, nextEntry);
+    updateDay(dateKey, (d) => {
+      if (nextEntry) d.h[h.id] = nextEntry; else delete d.h[h.id];
+      Object.assign(d.h, linked);
+    });
     if (h.multi || h.id === AEROBIC_ID) return; // se quedan abiertas: se puede marcar más
     if (!nextEntry) { setOpen(null); return; }
     // Abre el siguiente hábito sin marcar, para ir rellenando seguido
     const pos = habits.findIndex((x) => x.id === h.id);
-    const nextOpen = habits.slice(pos + 1).find((x) => !day?.h[x.id]);
+    const nextOpen = habits.slice(pos + 1).find((x) => !day?.h[x.id] && !linked[x.id]);
     setOpen(nextOpen ? nextOpen.id : null);
   };
   const toggleAct = (a: string) => updateDay(dateKey, (d) => {

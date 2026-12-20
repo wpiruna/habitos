@@ -1,6 +1,7 @@
 // Modelo de datos, configuración por defecto y cálculo de puntuaciones.
 
-export type Option = { id: string; label: string; pts: number; v?: number };
+/** `x`: en hábitos de selección múltiple, opción excluyente (p. ej. «Nada»): al marcarla se quitan las demás y viceversa. */
+export type Option = { id: string; label: string; pts: number; v?: number; x?: boolean };
 export type GroupId = 'despertar' | 'combustible' | 'mente' | 'entrenamiento';
 export type Habit = {
   id: string;
@@ -86,6 +87,7 @@ export function defaultConfig(): Config {
         { id: 'gt90', label: '>90′', pts: 10 },
       ] },
       { id: 'solm', label: 'Sol: momento del día', group: 'despertar', active: true, builtin: true, multi: true, hint: 'Puedes marcar varios: cada tramo suma', options: [
+        { id: 'nada', label: 'Nada', pts: 0, x: true },
         { id: 'manana', label: 'Mañana', pts: 4 },
         { id: 'mediodia', label: 'Mediodía', pts: 3 },
         { id: 'tarde', label: 'Tarde', pts: 3 },
@@ -130,26 +132,37 @@ export function defaultConfig(): Config {
   };
 }
 
-export const CONFIG_VERSION = 2;
+export const CONFIG_VERSION = 3;
 
 /**
  * Lleva una configuración guardada al esquema actual.
  * v2: «Al despertar» pasa a ritmos circadianos (Acostarse, Sol en tiempo + momento del día)
  * y el aeróbico se mide en tramos de 30 min a 1 h 30.
+ * v3: «Sol: momento del día» gana la opción «Nada» (0 puntos, excluyente).
  */
 export function migrateConfig(c: Config): Config {
   if ((c.cv ?? 1) >= CONFIG_VERSION) return c;
   const def = defaultConfig().habits;
   const fresh = (id: string) => def.find((h) => h.id === id)!;
-  const habits = c.habits.map((h) => (h.builtin && (h.id === 'sol' || h.id === AEROBIC_ID) ? { ...fresh(h.id), active: h.active } : h));
+  const v1 = (c.cv ?? 1) < 2;
+  const habits = v1 ? c.habits.map((h) => (h.builtin && (h.id === 'sol' || h.id === AEROBIC_ID) ? { ...fresh(h.id), active: h.active } : h)) : [...c.habits];
   const insertAfter = (id: string, after: string) => {
     if (habits.some((h) => h.id === id)) return;
     const i = habits.findIndex((h) => h.id === after);
     habits.splice(i < 0 ? habits.length : i + 1, 0, fresh(id));
   };
-  insertAfter('aco', 'mad');
-  insertAfter('solm', 'sol');
-  const weeklyGoals = c.weeklyGoals.map((g) => (g.id === 'wg-aer' && g.habit === AEROBIC_ID ? { ...g, minPts: 5 } : g));
+  if (v1) {
+    insertAfter('aco', 'mad');
+    insertAfter('solm', 'sol');
+  }
+  const weeklyGoals = (c.cv ?? 1) < 2
+    ? c.weeklyGoals.map((g) => (g.id === 'wg-aer' && g.habit === AEROBIC_ID ? { ...g, minPts: 5 } : g))
+    : c.weeklyGoals;
+  // v3: «Nada» en el momento del sol
+  const solm = habits.findIndex((h) => h.id === 'solm' && h.builtin);
+  if (solm >= 0 && !habits[solm].options.some((o) => o.id === 'nada')) {
+    habits[solm] = { ...habits[solm], options: [{ ...fresh('solm').options[0] }, ...habits[solm].options] };
+  }
   return { ...c, habits, weeklyGoals, cv: CONFIG_VERSION, u: Math.max(Date.now(), (c.u ?? 0) + 1) };
 }
 
@@ -186,7 +199,7 @@ export function normalizeData(input: any): Data {
 
 export const activeHabits = (c: Config) => c.habits.filter((h) => h.active);
 export const maxPts = (h: Habit) => (h.multi
-  ? h.options.reduce((s, o) => s + o.pts, 0)
+  ? Math.max(h.options.filter((o) => !o.x).reduce((s, o) => s + o.pts, 0), ...h.options.filter((o) => o.x).map((o) => o.pts))
   : h.options.reduce((m, o) => Math.max(m, o.pts), 0));
 
 /** ¿Está marcada esta opción en lo registrado? (en hábitos múltiples, `o` lleva los ids separados por comas) */
@@ -197,12 +210,29 @@ export const isPicked = (h: Habit, e: Entry | undefined, optionId: string) =>
 export function toggleOption(h: Habit, e: Entry | undefined, o: Option): Entry | undefined {
   if (h.multi) {
     const cur = new Set(e ? e.o.split(',').filter(Boolean) : []);
-    if (cur.has(o.id)) cur.delete(o.id); else cur.add(o.id);
+    if (cur.has(o.id)) cur.delete(o.id);
+    else {
+      // Una opción excluyente («Nada») va sola; marcar otra la quita
+      if (o.x) cur.clear();
+      else h.options.forEach((x) => { if (x.x) cur.delete(x.id); });
+      cur.add(o.id);
+    }
     const sel = h.options.filter((x) => cur.has(x.id));
     return sel.length ? { o: sel.map((x) => x.id).join(','), p: sel.reduce((s, x) => s + x.pts, 0) } : undefined;
   }
   if (e?.o === o.id) return undefined;
   return o.v != null ? { o: o.id, p: o.pts, v: o.v } : { o: o.id, p: o.pts };
+}
+
+/**
+ * Registros que se rellenan solos al marcar otro hábito.
+ * Sin sol («Nada» en Sol: tiempo) no hay momento del día: se marca «Nada» en Sol: momento del día.
+ */
+export function linkedEntries(c: Config, h: Habit, e: Entry | undefined): Record<string, Entry> {
+  if (h.id !== 'sol' || e?.o !== 'nada') return {};
+  const m = c.habits.find((x) => x.id === 'solm' && x.active);
+  const none = m?.options.find((o) => o.id === 'nada');
+  return m && none ? { solm: { o: none.id, p: none.pts } } : {};
 }
 
 /** Texto de lo elegido, para exportaciones. */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emptyData, dayScore, rankFor, addDays, weekStart, isoWeek, Data, Day, normalizeData, toggleOption, isPicked, maxPts, CONFIG_VERSION, GROUPS } from './model';
+import { emptyData, dayScore, rankFor, addDays, weekStart, isoWeek, Data, Day, normalizeData, toggleOption, isPicked, maxPts, CONFIG_VERSION, GROUPS, linkedEntries } from './model';
 import { streaks, levelInfo, weeklyProgress, achievements } from './stats';
 import { mergeData, serialize, parse } from './merge';
 
@@ -104,14 +104,51 @@ describe('cambios v2: ritmos circadianos, sol y aeróbico', () => {
   });
   it('sol por momentos: cada tramo marcado suma', () => {
     const h = emptyData().config.habits.find((x) => x.id === 'solm')!;
+    const op = (id: string) => h.options.find((o) => o.id === id)!;
     expect(maxPts(h)).toBe(10);
-    let e = toggleOption(h, undefined, h.options[0]);
-    e = toggleOption(h, e, h.options[2]);
-    expect(e!.p).toBe(7);
+    let e = toggleOption(h, undefined, op('manana'));
+    e = toggleOption(h, e, op('tarde'));
+    expect(e).toEqual({ o: 'manana,tarde', p: 7 });
     expect(isPicked(h, e, 'manana') && isPicked(h, e, 'tarde') && !isPicked(h, e, 'mediodia')).toBe(true);
-    e = toggleOption(h, e, h.options[0]);
-    e = toggleOption(h, e, h.options[2]);
+    e = toggleOption(h, e, op('manana'));
+    e = toggleOption(h, e, op('tarde'));
     expect(e).toBeUndefined();
+  });
+  it('«Nada» en el momento del sol es excluyente y vale 0', () => {
+    const h = emptyData().config.habits.find((x) => x.id === 'solm')!;
+    const op = (id: string) => h.options.find((o) => o.id === id)!;
+    let e = toggleOption(h, undefined, op('manana'));
+    e = toggleOption(h, e, op('mediodia'));
+    e = toggleOption(h, e, op('nada'));
+    expect(e).toEqual({ o: 'nada', p: 0 });
+    e = toggleOption(h, e, op('tarde'));
+    expect(e).toEqual({ o: 'tarde', p: 3 });
+    expect(toggleOption(h, { o: 'nada', p: 0 }, op('nada'))).toBeUndefined();
+  });
+  it('sin sol, el momento del día se marca solo como «Nada»', () => {
+    const c = emptyData().config;
+    const sol = c.habits.find((x) => x.id === 'sol')!;
+    expect(linkedEntries(c, sol, { o: 'nada', p: 1 })).toEqual({ solm: { o: 'nada', p: 0 } });
+    expect(linkedEntries(c, sol, { o: '15-45', p: 4 })).toEqual({});
+    expect(linkedEntries(c, sol, undefined)).toEqual({});
+    c.habits.find((x) => x.id === 'solm')!.active = false;
+    expect(linkedEntries(c, sol, { o: 'nada', p: 1 })).toEqual({});
+  });
+  it('v3: añade «Nada» al momento del sol de una configuración v2 sin tocar lo demás', () => {
+    const old: any = emptyData();
+    old.config.cv = 2;
+    old.config.u = 5;
+    const sm = old.config.habits.find((h: any) => h.id === 'solm');
+    sm.options = sm.options.filter((o: any) => o.id !== 'nada');
+    sm.label = 'Momento del sol';
+    old.config.weeklyGoals = [{ id: 'wg-aer', habit: 'aer', minPts: 8, times: 2 }];
+    const m = normalizeData(JSON.parse(JSON.stringify(old)));
+    const solm = m.config.habits.find((h) => h.id === 'solm')!;
+    expect(solm.options.map((o) => o.id)).toEqual(['nada', 'manana', 'mediodia', 'tarde']);
+    expect(solm.label).toBe('Momento del sol');
+    expect(m.config.weeklyGoals[0].minPts).toBe(8);
+    expect(m.config.habits.length).toBe(12);
+    expect(m.config.cv).toBe(3);
   });
   it('aeróbico en tramos de 30 min a 1 h 30, con minutos', () => {
     const h = emptyData().config.habits.find((x) => x.id === 'aer')!;
