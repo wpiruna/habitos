@@ -1,7 +1,7 @@
-import { todayKey, weekStart, addDays, shortDate } from './model';
-import { useData } from './store';
-import { streaks, totalXP, levelInfo, weeklyProgress, achievements } from './stats';
-import { Header, IconMedal, IconFlame } from './ui';
+import { todayKey, weekStart, addDays, shortDate } from '../core/model';
+import { useData } from '../core/store';
+import { streaks, totalXP, levelInfo, weeklyProgress, achievements } from '../core/stats';
+import { Header, IconMedal, IconFlame } from '../core/ui';
 
 export function Achievements({ goSettings }: { goSettings: () => void }) {
   const data = useData();

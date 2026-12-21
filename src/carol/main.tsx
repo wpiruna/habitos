@@ -1,27 +1,37 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import '@fontsource/bangers/latin-400.css';
-import '@fontsource/rubik/latin-400.css';
-import '@fontsource/rubik/latin-500.css';
-import '@fontsource/rubik/latin-700.css';
-import '@fontsource/rubik/latin-800.css';
+import '@fontsource/fraunces/latin-600.css';
+import '@fontsource/fraunces/latin-600-italic.css';
+import '@fontsource/nunito/latin-500.css';
+import '@fontsource/nunito/latin-700.css';
+import '@fontsource/nunito/latin-800.css';
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
-import { todayKey } from './model';
-import { loadData, setOnLocalChange, setOnSaveError, flushPersist, isReady, subscribe } from './store';
-import { markPendingAndSchedule, syncNow, getSettings } from './sync';
+import { todayKey } from '../core/model';
+import { loadData, setOnLocalChange, setOnSaveError, flushPersist, isReady, subscribe } from '../core/store';
+import { markPendingAndSchedule, syncNow, getSettings } from '../core/sync';
+import { setProfile } from '../core/profile';
+import { captureInstall } from '../core/settings';
+import { IconChart, IconGear, Toaster, DialogHost, toast, ask } from '../core/ui';
+import { carol } from './profile';
+import { AppIcon } from './art';
 import { Today } from './Today';
 import { Progress } from './Progress';
 import { Achievements } from './Achievements';
-import { Settings, captureInstall } from './Settings';
-import { IconBolt, IconChart, IconTrophy, IconGear, Toaster, DialogHost, AppIcon, requestSave, toast, ask } from './ui';
+import { Settings } from './Settings';
+
+const Ico = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>
+);
+const IconHeart = () => <Ico d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.5-7 10-7 10z" />;
+const IconFlower = () => <Ico d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9c0-3 1-5 0-6-1 1 0 3 0 6zM12 9V4M9.2 11.1 4.8 9.6M14.8 11.1l4.4-1.5M10.2 14.6 7.5 18.4M13.8 14.6l2.7 3.8" />;
 
 type Tab = 'hoy' | 'progreso' | 'logros' | 'ajustes';
 const TABS: { id: Tab; label: string; icon: () => preact.JSX.Element }[] = [
-  { id: 'hoy', label: 'HOY', icon: IconBolt },
-  { id: 'progreso', label: 'PROGRESO', icon: IconChart },
-  { id: 'logros', label: 'LOGROS', icon: IconTrophy },
-  { id: 'ajustes', label: 'AJUSTES', icon: IconGear },
+  { id: 'hoy', label: 'Hoy', icon: IconHeart },
+  { id: 'progreso', label: 'Progreso', icon: IconChart },
+  { id: 'logros', label: 'Logros', icon: IconFlower },
+  { id: 'ajustes', label: 'Ajustes', icon: IconGear },
 ];
 
 function App() {
@@ -32,11 +42,11 @@ function App() {
 
   useEffect(() => {
     const off = subscribe(() => setReady(isReady()));
-    setReady(isReady()); // por si los datos cargaron antes de suscribirnos
+    setReady(isReady());
     return off;
   }, []);
 
-  // Si la app se queda abierta y cambia el día, pasar al nuevo "hoy".
+  // Si la app se queda abierta y cambia el día, pasar al nuevo «hoy»
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState === 'visible') {
@@ -45,7 +55,6 @@ function App() {
         if (getSettings()) syncNow();
       } else {
         flushPersist();
-        // Si hay versión nueva, se instala ahora que la app no está a la vista
         if (applyUpdate) flushPersist().then(() => applyUpdate?.(true));
       }
     };
@@ -54,12 +63,7 @@ function App() {
   }, [dateKey, lastToday]);
 
   const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0); };
-  const tabBtn = (t: (typeof TABS)[number]) => (
-    <button key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
-      <t.icon />{t.label}
-    </button>
-  );
-  if (!ready) return <div class="loading" role="status"><AppIcon size={72} /><span>HÁBITOS</span></div>;
+  if (!ready) return <div class="loading" role="status"><AppIcon size={72} /><span>Hábitos Carol</span></div>;
 
   return (
     <>
@@ -69,19 +73,13 @@ function App() {
         {tab === 'logros' ? <Achievements goSettings={() => go('ajustes')} /> : null}
         {tab === 'ajustes' ? <Settings /> : null}
       </main>
-      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
-        <defs><pattern id="hex" width="56" height="97" patternUnits="userSpaceOnUse"><path d="M28 0 56 16v33L28 65 0 49V16zM28 65v32" fill="none" stroke="#1C2A5C" stroke-width="1.5" /></pattern></defs>
-      </svg>
       <nav class="tabbar" aria-label="Secciones">
         <div class="inner">
-          {TABS.slice(0, 2).map(tabBtn)}
-          <div class="core-slot">
-            <button class="core" aria-label="Guardar entrenamiento" onClick={() => { if (tab !== 'hoy') go('hoy'); requestSave(); }}>
-              <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#1A0C00" /></svg>
-              GUARDAR
+          {TABS.map((t) => (
+            <button key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+              <t.icon />{t.label}
             </button>
-          </div>
-          {TABS.slice(2).map(tabBtn)}
+          ))}
         </div>
       </nav>
       <Toaster />
@@ -90,6 +88,7 @@ function App() {
   );
 }
 
+setProfile(carol);
 captureInstall();
 setOnLocalChange(markPendingAndSchedule);
 window.addEventListener('online', () => { if (getSettings()) syncNow(); });
@@ -97,14 +96,14 @@ loadData().then(() => {
   if (getSettings()) syncNow();
   navigator.storage?.persist?.().catch(() => {});
 });
-// Versiones nuevas: nunca recargar mientras usas la app. Se ofrece «Actualizar»
-// y, si no, se instala sola la próxima vez que la app pase a segundo plano.
+// Versiones nuevas: nunca se recarga mientras la usas; se ofrece «Actualizar»
+// y, si no, se instala sola cuando la app pasa a segundo plano.
 let applyUpdate: ((reload?: boolean) => Promise<void>) | null = null;
 const updateSW = registerSW({
   immediate: true,
   onNeedRefresh() {
     applyUpdate = updateSW;
-    toast('Hay una versión nueva de Hábitos', { ms: 15000, action: { label: 'Actualizar', run: () => { flushPersist().then(() => updateSW(true)); } } });
+    toast('Hay una versión nueva de la app', { ms: 15000, action: { label: 'Actualizar', run: () => { flushPersist().then(() => updateSW(true)); } } });
   },
 });
 setOnSaveError(() => {

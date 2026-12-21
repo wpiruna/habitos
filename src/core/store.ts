@@ -3,10 +3,13 @@ import { get, set, del } from 'idb-keyval';
 import { useEffect, useState } from 'preact/hooks';
 import { Data, Day, Config, emptyData, normalizeData } from './model';
 import { mergeData, serialize } from './merge';
+import { profile } from './profile';
 
-const KEY = 'habitos-data-v1';
+/** Clave de IndexedDB de la app (cada app guarda sus datos aparte). */
+const KEY = () => profile().storageKey;
 
-let data: Data = emptyData();
+// Se crea en loadData(), cuando la app ya ha elegido su perfil
+let data: Data = null as unknown as Data;
 let ready = false;
 /** La configuración guardada se acaba de pasar al esquema nuevo. */
 export let migrated = false;
@@ -41,11 +44,13 @@ export const isReady = () => ready;
 
 // Varias ventanas de la app en el mismo dispositivo (app instalada + pestaña):
 // cada una avisa a las demás al guardar, y estas fusionan día a día en vez de pisarse.
-const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('habitos-data') : null;
-if (channel) {
+let channel: BroadcastChannel | null = null;
+function openChannel() {
+  if (channel || typeof BroadcastChannel === 'undefined') return;
+  channel = new BroadcastChannel(profile().channel);
   channel.onmessage = async () => {
     try {
-      const stored = await get(KEY);
+      const stored = await get(KEY());
       if (!stored) return;
       const merged = mergeData(data, normalizeData(stored));
       if (serialize(merged) !== serialize(data)) setData(merged, { local: false });
@@ -55,7 +60,7 @@ if (channel) {
 
 async function write() {
   try {
-    await set(KEY, data);
+    await set(KEY(), data);
     channel?.postMessage('saved');
   } catch (e) {
     saveFailed(e);
@@ -73,12 +78,14 @@ export function flushPersist() {
 }
 
 export async function loadData() {
+  data = emptyData();
+  openChannel();
   try {
-    const stored = await get(KEY);
+    const stored = await get(KEY());
     if (stored) {
       data = normalizeData(stored);
       // Guardar ya migrado: si la configuración cambió de esquema, hay que subirla también.
-      if (data.config.cv !== stored?.config?.cv) { await set(KEY, data); migrated = true; }
+      if (data.config.cv !== stored?.config?.cv) { await set(KEY(), data); migrated = true; }
     }
   } catch (e) {
     saveFailed(e); // sin IndexedDB: seguimos en memoria, pero avisando
@@ -129,7 +136,7 @@ export function updateConfig(fn: (c: Config) => void) {
 export async function wipeLocal() {
   clearTimeout(saveTimer);
   data = emptyData();
-  await del(KEY).catch(() => {});
+  await del(KEY()).catch(() => {});
   epoch++;
   emit();
 }

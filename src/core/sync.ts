@@ -9,35 +9,40 @@ export type SyncSettings = { owner: string; repo: string; path: string; token: s
 export type SyncStatus = 'off' | 'pending' | 'syncing' | 'ok' | 'error' | 'offline';
 export type SyncState = { status: SyncStatus; last?: number; error?: string };
 
-const SETTINGS_KEY = 'habitos-sync';
-const LAST_KEY = 'habitos-sync-last';
-const PENDING_KEY = 'habitos-sync-pending';
+import { profile } from './profile';
+
+// Claves en localStorage, con el prefijo de cada app
+const SETTINGS_KEY = () => `${profile().prefix}-sync`;
+const LAST_KEY = () => `${profile().prefix}-sync-last`;
+const PENDING_KEY = () => `${profile().prefix}-sync-pending`;
 
 export function getSettings(): SyncSettings | null {
   try {
-    const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    const s = JSON.parse(localStorage.getItem(SETTINGS_KEY()) || 'null');
     return s && s.owner && s.repo && s.token ? s : null;
   } catch { return null; }
 }
 export function saveSettings(s: SyncSettings | null) {
-  if (s) localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
-  else localStorage.removeItem(SETTINGS_KEY);
-  state = { status: s ? 'pending' : 'off', last: state.last };
+  if (s) localStorage.setItem(SETTINGS_KEY(), JSON.stringify(s));
+  else localStorage.removeItem(SETTINGS_KEY());
+  st = { status: s ? 'pending' : 'off', last: cur().last };
   emit();
 }
 
-let state: SyncState = {
-  status: getSettings() ? (localStorage.getItem(PENDING_KEY) ? 'pending' : 'ok') : 'off',
-  last: Number(localStorage.getItem(LAST_KEY)) || undefined,
-};
+// Se calcula al primer uso (cuando la app ya ha elegido su perfil)
+let st: SyncState | null = null;
+const cur = (): SyncState => (st ??= {
+  status: getSettings() ? (localStorage.getItem(PENDING_KEY()) ? 'pending' : 'ok') : 'off',
+  last: Number(localStorage.getItem(LAST_KEY())) || undefined,
+});
 const listeners = new Set<() => void>();
 function emit() { listeners.forEach((l) => l()); }
-function setState(s: Partial<SyncState>) { state = { ...state, ...s }; emit(); }
-export const getSyncState = () => state;
+function setState(s: Partial<SyncState>) { st = { ...cur(), ...s }; emit(); }
+export const getSyncState = () => cur();
 export function useSync(): SyncState {
   const [, force] = useState(0);
   useEffect(() => { listeners.add(force as any); return () => { listeners.delete(force as any); }; }, []);
-  return state;
+  return cur();
 }
 
 // ---------- Base64 con UTF-8 ----------
@@ -111,8 +116,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 export function markPendingAndSchedule() {
   if (!getSettings()) return;
-  localStorage.setItem(PENDING_KEY, '1');
-  if (state.status !== 'syncing') setState({ status: 'pending' });
+  localStorage.setItem(PENDING_KEY(), '1');
+  if (cur().status !== 'syncing') setState({ status: 'pending' });
   clearTimeout(timer);
   timer = setTimeout(() => { syncNow(); }, 4000);
 }
@@ -148,10 +153,10 @@ async function doSync() {
       const finalData = now === local ? merged : mergeData(now, merged);
       if (serialize(finalData) !== serialize(now)) setData(finalData, { local: false });
       if (now !== local) { again = true; }
-      else localStorage.removeItem(PENDING_KEY);
+      else localStorage.removeItem(PENDING_KEY());
       const last = Date.now();
-      localStorage.setItem(LAST_KEY, String(last));
-      setState({ status: localStorage.getItem(PENDING_KEY) ? 'pending' : 'ok', last });
+      localStorage.setItem(LAST_KEY(), String(last));
+      setState({ status: localStorage.getItem(PENDING_KEY()) ? 'pending' : 'ok', last });
       return;
     }
     throw new Error('Otro dispositivo está guardando a la vez. Se reintentará.');

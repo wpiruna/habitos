@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
-import { GROUPS, GroupId, Habit, newId, maxPts, activeHabits, dayScore, todayKey, Data, entryLabel } from './model';
+// Secciones de Ajustes comunes a todas las apps: sincronización, instalación, copias,
+// objetivos semanales, hábitos, preferencias y borrado.
+import type { ComponentChildren } from 'preact';
+import { Habit, newId, maxPts, activeHabits, dayScore, todayKey, Data, entryLabel, groups } from './model';
+import { profile } from './profile';
 import { useData, updateConfig, getData, setData, wipeLocal } from './store';
 import { getSettings, saveSettings, syncNow, testConnection, useSync, SyncSettings } from './sync';
 import { mergeData, serialize, parse } from './merge';
@@ -15,22 +19,22 @@ export function captureInstall() {
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-function Install() {
+export function Install() {
   const [, force] = useState(0);
   useEffect(() => { const l = () => force((v) => v + 1); installListeners.add(l); return () => { installListeners.delete(l); }; }, []);
   if (isStandalone()) return <p class="hint">La app ya está instalada en este dispositivo.</p>;
   if (installEvt) {
-    return <button class="btn primary" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; force((v) => v + 1); }}>Instalar Hábitos</button>;
+    return <button class="btn primary" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; force((v) => v + 1); }}>Instalar {profile().appName}</button>;
   }
   if (isIOS()) return <p class="hint">En iPhone: abre esta web en Safari, toca el botón <b>Compartir</b> y elige <b>Añadir a pantalla de inicio</b>.</p>;
-  return <p class="hint">En Android (Chrome): menú ⋮ → <b>Instalar aplicación</b>. En el PC (Chrome o Edge): icono de instalar en la barra de direcciones, o menú → <b>Instalar Hábitos</b>.</p>;
+  return <p class="hint">En Android (Chrome): menú ⋮ → <b>Instalar aplicación</b>. En el PC (Chrome o Edge): icono de instalar en la barra de direcciones, o menú → <b>Instalar {profile().appName}</b>.</p>;
 }
 
 // ---------- Sincronización ----------
-function SyncSection() {
+export function SyncSection() {
   const sync = useSync();
   const current = getSettings();
-  const [form, setForm] = useState<SyncSettings>(current ?? { owner: '', repo: 'habitos-datos', path: 'habitos.json', token: '' });
+  const [form, setForm] = useState<SyncSettings>(current ?? { owner: '', repo: profile().defaultRepo, path: profile().defaultFile, token: '' });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (k: keyof SyncSettings) => (e: Event) => setForm({ ...form, [k]: (e.target as HTMLInputElement).value.trim() });
@@ -40,7 +44,7 @@ function SyncSection() {
     setBusy(true);
     setMsg(null);
     try {
-      const s = { ...form, path: form.path || 'habitos.json' };
+      const s = { ...form, path: form.path || profile().defaultFile };
       const name = await testConnection(s);
       saveSettings(s);
       await syncNow();
@@ -53,7 +57,7 @@ function SyncSection() {
 
   return (
     <section class="card" id="sync">
-      <h2 class="h2">SINCRONIZACIÓN</h2>
+      <h2 class="h2">Sincronización</h2>
       {current ? (
         <>
           <div class={`status ${sync.status === 'error' ? 'error' : sync.status === 'ok' ? 'ok' : ''}`}>
@@ -73,9 +77,9 @@ function SyncSection() {
         <summary>{current ? 'Cambiar conexión' : 'Cómo conectarlo (5 minutos, una vez por dispositivo)'}</summary>
         <div class="inside">
           <ol class="steps">
-            <li>En GitHub, crea un repositorio <b>privado</b> llamado <code>habitos-datos</code> (puede estar vacío).</li>
+            <li>En GitHub, crea un repositorio <b>privado</b> llamado <code>{profile().defaultRepo}</code> (puede estar vacío).</li>
             <li>Ve a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens → Generate new token</a>.</li>
-            <li>En <b>Repository access</b> elige <b>Only select repositories</b> y marca solo <code>habitos-datos</code>.</li>
+            <li>En <b>Repository access</b> elige <b>Only select repositories</b> y marca solo <code>{form.repo || profile().defaultRepo}</code>.</li>
             <li>En <b>Permissions → Repository permissions</b>, pon <b>Contents</b> en <b>Read and write</b>. Caducidad: la más larga que te deje (o sin caducidad).</li>
             <li>Copia el token y pégalo aquí. Solo se guarda en este dispositivo. Si pierdes el móvil, bórralo en GitHub y listo.</li>
           </ol>
@@ -122,13 +126,14 @@ function toCSV(d: Data) {
   return '\uFEFF' + [head.map(q).join(';'), ...rows].join('\n');
 }
 
-function Backup() {
+export function Backup() {
   const stamp = todayKey();
+  const base = `${profile().prefix}-${stamp}`;
   const json = () => serialize(getData());
   const canShare = typeof navigator.share === 'function' && typeof File !== 'undefined' && (navigator as any).canShare?.({ files: [new File(['x'], 'x.json', { type: 'application/json' })] });
   const share = async () => {
     try {
-      await navigator.share({ files: [new File([json()], `habitos-${stamp}.json`, { type: 'application/json' })], title: 'Copia de Hábitos' } as any);
+      await navigator.share({ files: [new File([json()], `${base}.json`, { type: 'application/json' })], title: `Copia de ${profile().appName}` } as any);
     } catch { /* cancelado */ }
   };
   const onImport = async (e: Event) => {
@@ -143,16 +148,16 @@ function Backup() {
       setData(mergeData(getData(), imported), { local: true });
       toast(`Copia importada: ${n} días`);
     } catch (err: any) {
-      await ask({ title: 'No se pudo importar', body: `El archivo no parece una copia válida de Hábitos (${err?.message || err}).`, ok: 'Entendido', cancel: null });
+      await ask({ title: 'No se pudo importar', body: `El archivo no parece una copia válida de ${profile().appName} (${err?.message || err}).`, ok: 'Entendido', cancel: null });
     }
   };
   return (
     <section class="card">
-      <h2 class="h2">COPIAS DE SEGURIDAD</h2>
+      <h2 class="h2">Copias de seguridad</h2>
       <p class="hint">Si sincronizas con GitHub ya tienes copia automática con historial. Además puedes descargar tus datos cuando quieras.</p>
       <div class="btn-row">
-        <button class="btn" onClick={() => download(`habitos-${stamp}.json`, json(), 'application/json')}>Descargar copia (JSON)</button>
-        <button class="btn" onClick={() => download(`habitos-${stamp}.csv`, toCSV(getData()), 'text/csv;charset=utf-8')}>Exportar a Excel (CSV)</button>
+        <button class="btn" onClick={() => download(`${base}.json`, json(), 'application/json')}>Descargar copia (JSON)</button>
+        <button class="btn" onClick={() => download(`${base}.csv`, toCSV(getData()), 'text/csv;charset=utf-8')}>Exportar a Excel (CSV)</button>
         {canShare ? <button class="btn" onClick={share}>Guardar en la nube…</button> : null}
         <label class="btn ghost" style={{ display: 'inline-flex', alignItems: 'center' }}>
           Importar copia<input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={onImport} />
@@ -163,7 +168,7 @@ function Backup() {
 }
 
 // ---------- Objetivos semanales ----------
-function WeeklyGoals() {
+export function WeeklyGoals() {
   const data = useData();
   const c = data.config;
   const habits = activeHabits(c);
@@ -171,7 +176,7 @@ function WeeklyGoals() {
     updateConfig((cc) => { cc.weeklyGoals = cc.weeklyGoals.map((g) => (g.id === id ? { ...g, ...patch } : g)); });
   return (
     <section class="card">
-      <h2 class="h2">OBJETIVOS SEMANALES</h2>
+      <h2 class="h2">Objetivos semanales</h2>
       <p class="hint">Cuántos días por semana quieres llegar a cierto nivel en un hábito.</p>
       {c.weeklyGoals.map((g) => {
         const h = c.habits.find((x) => x.id === g.habit);
@@ -210,11 +215,11 @@ function WeeklyGoals() {
 }
 
 // ---------- Hábitos ----------
-function HabitsEditor() {
+export function HabitsEditor() {
   const data = useData();
   const c = data.config;
   const [newName, setNewName] = useState('');
-  const [newGroup, setNewGroup] = useState<GroupId>('mente');
+  const [newGroup, setNewGroup] = useState<string>(profile().fallbackGroup);
   const upd = (id: string, fn: (h: Habit) => void) => updateConfig((cc) => { const h = cc.habits.find((x) => x.id === id); if (h) fn(h); });
   const move = (id: string, dir: -1 | 1) => updateConfig((cc) => {
     const i = cc.habits.findIndex((x) => x.id === id);
@@ -225,19 +230,19 @@ function HabitsEditor() {
 
   return (
     <section class="card">
-      <h2 class="h2">HÁBITOS</h2>
+      <h2 class="h2">Hábitos</h2>
       <p class="hint">Activa, renombra o cambia las opciones y sus puntos. Los días ya guardados conservan los puntos que tenían.</p>
       {c.habits.map((h, i) => (
         <details class="box" key={h.id}>
           <summary><span style={{ color: h.active ? 'var(--text)' : 'var(--muted)' }}>{h.label}{h.active ? '' : ' (oculto)'}</span></summary>
           <div class="inside">
             <div class="toggle"><span>Activo</span><Switch on={h.active} label={`Activar ${h.label}`} onChange={(v) => upd(h.id, (x) => { x.active = v; })} /></div>
-            <div class="toggle"><span>Plus: sus puntos se suman a la nota como extra y no resta si no lo haces (como el sol)</span><Switch on={!!h.bonus} label={`Plus en ${h.label}`} onChange={(v) => upd(h.id, (x) => { if (v) x.bonus = true; else delete x.bonus; })} /></div>
+            <div class="toggle"><span>Plus: sus puntos se suman a la nota como extra y no resta si no lo haces{profile().plusExample ? ` (${profile().plusExample})` : ''}</span><Switch on={!!h.bonus} label={`Plus en ${h.label}`} onChange={(v) => upd(h.id, (x) => { if (v) x.bonus = true; else delete x.bonus; })} /></div>
             <div class="toggle"><span>Se pueden marcar varias opciones (suman puntos)</span><Switch on={!!h.multi} label={`Selección múltiple en ${h.label}`} onChange={(v) => upd(h.id, (x) => { if (v) x.multi = true; else delete x.multi; })} /></div>
             <label class="lbl">Nombre<input class="field" value={h.label} onChange={(e) => upd(h.id, (x) => { x.label = (e.target as HTMLInputElement).value || x.label; })} /></label>
             <label class="lbl">Sección
-              <select class="field" value={h.group} onChange={(e) => upd(h.id, (x) => { x.group = (e.target as HTMLSelectElement).value as GroupId; })}>
-                {GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+              <select class="field" value={h.group} onChange={(e) => upd(h.id, (x) => { x.group = (e.target as HTMLSelectElement).value; })}>
+                {groups().map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
               </select>
             </label>
             <span class="sub">{h.bonus ? 'Opciones (texto y puntos extra que suma a la nota)' : h.multi ? 'Opciones (texto y puntos; se suman las marcadas)' : 'Opciones (texto y puntos de 0 a 10)'}</span>
@@ -270,8 +275,8 @@ function HabitsEditor() {
         toast(`Hábito «${name}» añadido (Sí/No). Puedes cambiar sus opciones aquí.`);
       }}>
         <input class="field" placeholder="Nuevo hábito…" aria-label="Nuevo hábito" value={newName} onInput={(e) => setNewName((e.target as HTMLInputElement).value)} />
-        <select class="field" style={{ flex: '0 0 120px' }} aria-label="Sección" value={newGroup} onChange={(e) => setNewGroup((e.target as HTMLSelectElement).value as GroupId)}>
-          {GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+        <select class="field" style={{ flex: '0 0 120px' }} aria-label="Sección" value={newGroup} onChange={(e) => setNewGroup((e.target as HTMLSelectElement).value)}>
+          {groups().map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
         </select>
         <button class="btn" type="submit">Añadir</button>
       </form>
@@ -279,83 +284,49 @@ function HabitsEditor() {
   );
 }
 
-function Activities() {
-  const data = useData();
-  const [name, setName] = useState('');
-  return (
-    <section class="card">
-      <h2 class="h2">ACTIVIDADES AERÓBICAS</h2>
-      <div class="chips-free">
-        {data.config.activities.map((a) => (
-          <button key={a} class="chip" aria-label={`Quitar ${a}`} onClick={() => {
-            const i = data.config.activities.indexOf(a);
-            updateConfig((c) => { c.activities = c.activities.filter((x) => x !== a); });
-            toast(`«${a}» quitada`, { action: { label: 'Deshacer', run: () => updateConfig((c) => { if (!c.activities.includes(a)) c.activities.splice(Math.min(i, c.activities.length), 0, a); }) } });
-          }}>{a} ×</button>
-        ))}
-      </div>
-      <form class="addrow" onSubmit={(e) => {
-        e.preventDefault();
-        const n = name.trim();
-        if (!n || data.config.activities.includes(n)) return;
-        updateConfig((c) => { c.activities.push(n); });
-        setName('');
-      }}>
-        <input class="field" placeholder="Pádel, remo…" aria-label="Nueva actividad" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-        <button class="btn" type="submit">Añadir</button>
-      </form>
-    </section>
-  );
-}
-
-function Preferences() {
+/** Preferencias: nombre, (opcional) peso objetivo, umbral de racha y lo que la app añada. */
+export function Preferences({ weightGoal = false, children }: { weightGoal?: boolean; children?: ComponentChildren }) {
   const data = useData();
   const c = data.config;
   return (
     <section class="card">
-      <h2 class="h2">PREFERENCIAS</h2>
+      <h2 class="h2">Preferencias</h2>
       <label class="lbl">Tu nombre (sale en la cabecera)
-        <input class="field" maxLength={24} placeholder="Por ejemplo, Julián" defaultValue={c.name ?? ''}
+        <input class="field" maxLength={24} placeholder={profile().namePlaceholder} defaultValue={c.name ?? ''}
           onChange={(e) => { const v = (e.target as HTMLInputElement).value.trim(); updateConfig((cc) => { if (v) cc.name = v.slice(0, 24); else delete cc.name; }); }} />
       </label>
-      <label class="lbl">Peso objetivo (kg)
-        <input class="field" inputMode="decimal" placeholder="Sin objetivo" defaultValue={c.weightGoal != null ? String(c.weightGoal).replace('.', ',') : ''}
-          onChange={(e) => { const v = parseFloat((e.target as HTMLInputElement).value.replace(',', '.')); updateConfig((cc) => { if (Number.isFinite(v) && v > 0) cc.weightGoal = v; else delete cc.weightGoal; }); }} />
-      </label>
+      {weightGoal ? (
+        <label class="lbl">Peso objetivo (kg)
+          <input class="field" inputMode="decimal" placeholder="Sin objetivo" defaultValue={c.weightGoal != null ? String(c.weightGoal).replace('.', ',') : ''}
+            onChange={(e) => { const v = parseFloat((e.target as HTMLInputElement).value.replace(',', '.')); updateConfig((cc) => { if (Number.isFinite(v) && v > 0) cc.weightGoal = v; else delete cc.weightGoal; }); }} />
+        </label>
+      ) : null}
       <label class="lbl">Nota mínima para que un día cuente en la racha
         <select class="field" value={String(c.threshold)} onChange={(e) => updateConfig((cc) => { cc.threshold = Number((e.target as HTMLSelectElement).value); })}>
           {[40, 50, 60, 70, 80].map((n) => <option key={n} value={String(n)}>{n} puntos{n === 60 ? ' (recomendado)' : ''}</option>)}
         </select>
       </label>
+      {children}
     </section>
   );
 }
 
-export function Settings() {
+/** Borrar los datos de este dispositivo. */
+export function DangerZone() {
   return (
-    <div class="app">
-      <Header title="AJUSTES" onSync={() => document.getElementById('sync')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-      <SyncSection />
-      <section class="card">
-        <h2 class="h2">INSTALAR LA APP</h2>
-        <Install />
-      </section>
-      <Backup />
-      <WeeklyGoals />
-      <HabitsEditor />
-      <Activities />
-      <Preferences />
-      <section class="card">
-        <h2 class="h2">ZONA DE PELIGRO</h2>
-        <p class="hint">Borra los datos guardados en este dispositivo. Si sincronizas con GitHub, se volverán a descargar al conectar.</p>
-        <button class="btn danger" onClick={async () => {
-          if (!(await ask({ title: '¿Borrar los datos de este dispositivo?', body: 'Se borran todos tus registros y ajustes de este dispositivo y se desconecta la sincronización. Si no tienes copia ni sincronización, se pierden para siempre.', ok: 'Borrar todo', danger: true }))) return;
-          saveSettings(null); await wipeLocal(); toast('Datos de este dispositivo borrados');
-        }}>Borrar datos de este dispositivo</button>
-      </section>
-      <p class="hint" style={{ textAlign: 'center', fontSize: '12px', color: 'var(--muted)' }}>Hábitos · versión {__APP_VERSION__}</p>
-    </div>
+    <section class="card">
+      <h2 class="h2">Zona de peligro</h2>
+      <p class="hint">Borra los datos guardados en este dispositivo. Si sincronizas con GitHub, se volverán a descargar al conectar.</p>
+      <button class="btn danger" onClick={async () => {
+        if (!(await ask({ title: '¿Borrar los datos de este dispositivo?', body: 'Se borran todos tus registros y ajustes de este dispositivo y se desconecta la sincronización. Si no tienes copia ni sincronización, se pierden para siempre.', ok: 'Borrar todo', danger: true }))) return;
+        saveSettings(null); await wipeLocal(); toast('Datos de este dispositivo borrados');
+      }}>Borrar datos de este dispositivo</button>
+    </section>
   );
 }
+
+export const Version = () => (
+  <p class="hint" style={{ textAlign: 'center', fontSize: '12px', color: 'var(--muted)' }}>{profile().appName} · versión {__APP_VERSION__}</p>
+);
 
 declare const __APP_VERSION__: string;

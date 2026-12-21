@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  GROUPS, AEROBIC_ID, GroupId, activeHabits, dayScore, filledCount, rankFor, todayKey, addDays, weekStart, longDate,
+  AEROBIC_ID, activeHabits, dayScore, filledCount, todayKey, addDays, weekStart, longDate,
   DAY_LETTERS, Habit, Option, newId, isPicked, toggleOption, entryLabel, linkedEntries, dayBonus, maxScore,
-} from './model';
-import { useData, updateDay, resetDay, restoreDay, dayGen } from './store';
-import { streaks, isDone, firstKey } from './stats';
-import { syncNow, getSettings } from './sync';
-import { SyncDot, SyncAlert, AppIcon, habitArt, toast, useSaveRequest } from './ui';
-import { updateConfig } from './store';
+} from '../core/model';
+import { useData, updateDay, resetDay, restoreDay, dayGen } from '../core/store';
+import { streaks, isDone, firstKey } from '../core/stats';
+import { syncNow, getSettings } from '../core/sync';
+import { SyncDot, SyncAlert, toast, useSaveRequest } from '../core/ui';
+import { AppIcon, habitArt } from './art';
+import { GROUPS, GroupId, rankFor } from './profile';
+import { updateConfig } from '../core/store';
 
 /** Color de cada sección: clase de la tarjeta y tinta del check marcado. */
 const TONE: Record<GroupId, { cls: string; ink: string }> = {

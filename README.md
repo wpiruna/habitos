@@ -1,9 +1,17 @@
 # Hábitos
 
-App personal para registrar hábitos diarios, con estética «Aura» de anime de entrenamiento.
-Es una PWA: se instala en el móvil (Android/iPhone) y en el PC desde el navegador, y funciona sin conexión.
+Dos apps personales para registrar hábitos diarios, con el mismo motor y datos separados:
 
-## Qué hace
+| App | Dirección | Estilo | Datos (repositorio privado) |
+|---|---|---|---|
+| **Hábitos** (Julián) | https://wpiruna.github.io/habitos/ | «Aura», anime de entrenamiento | `habitos-datos` |
+| **Hábitos Carol** | https://wpiruna.github.io/habitos/carol/ | «Acuarela de mimos», con Jupi y Paquita | `habitos-carol-datos` |
+
+Son PWA: se instalan en el móvil (Android/iPhone) y en el PC desde el navegador, y funcionan sin conexión.
+Cada app guarda sus datos con claves propias en el dispositivo y sincroniza con su propio repositorio:
+nunca se mezclan.
+
+## Qué hace (Hábitos de Julián)
 
 - **Hoy**: marcas cada hábito con un toque. La nota del día (0–100, más hasta +10 de plus por tomar el sol) es tu *nivel de poder* y sube de rango:
   Aprendiz → Guerrero (40) → Élite (70) → Legendario (90). Peso, tensión, misiones del día y nota libre.
@@ -11,21 +19,35 @@ Es una PWA: se instala en el móvil (Android/iPhone) y en el PC desde el navegad
 - **Logros**: nivel por experiencia acumulada, racha con comodín semanal, objetivos de la semana y medallas.
 - **Ajustes**: sincronización con GitHub, copias (JSON/CSV), objetivos semanales, hábitos y opciones editables.
 
+## Hábitos Carol
+
+- **Hoy**: diez hábitos (aeróbico, fuerza, paseo con Jupi, relajación, lectura, móvil, acostarse temprano,
+  agua, hidratos, hablar con papás) que suman 100 *huellitas*. El corazón se llena y Jupi y Paquita
+  se despiertan a medida que avanza el día. Al guardar, una pequeña celebración.
+- **Progreso**: evolución de las huellitas y de cada hábito.
+- **Logros**: niveles de jardín (Semillita → Bosque de mimos), días con mimos (60 o más), objetivos de la semana y postales.
+- **Ajustes**: igual que en la app de Julián.
+
 ## Dónde están los datos
 
 - En el dispositivo (IndexedDB), siempre.
 - Si lo conectas en Ajustes, en un archivo `habitos.json` dentro de un repositorio **privado** de GitHub
-  (por ejemplo `habitos-datos`). Cada cambio es un commit: el historial es tu copia de seguridad.
+  (`habitos-datos` para Julián, `habitos-carol-datos` para Carol). Cada cambio es un commit: el historial es tu copia de seguridad.
   Este repositorio (`habitos`) solo contiene el código de la app, nunca datos.
 
 ## Desarrollo
 
 ```bash
 npm install
-npm run dev      # servidor local
-npm test         # pruebas de la lógica (puntuación, rachas, logros, sincronización)
-npm run build    # genera dist/
+npm run dev        # servidor local, app de Julián
+npm run dev:carol  # servidor local, app de Carol
+npm test           # pruebas de la lógica (puntuación, rachas, logros, sincronización)
+npm run build      # genera dist/ (Julián) y dist/carol/ (Carol)
 ```
 
+Estructura: `src/core/` es el motor común (modelo, guardado, sincronización, estadísticas, ajustes);
+`src/julian/` y `src/carol/` tienen la interfaz y el perfil de cada app (hábitos, niveles, logros).
+
 Cada push a `main` publica la app en GitHub Pages (`.github/workflows/pages.yml`).
-Los iconos se regeneran desde `public/favicon.svg` con `npm run icons` (necesita Playwright).
+Los iconos se regeneran desde `public/favicon.svg` con `npm run icons` y, los de Carol, desde
+`carol/public/favicon.svg` con `npm run icons:carol` (necesitan Playwright).

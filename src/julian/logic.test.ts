@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { dayBonus, maxScore, emptyData, dayScore, rankFor, addDays, weekStart, isoWeek, Data, Day, normalizeData, toggleOption, isPicked, maxPts, CONFIG_VERSION, GROUPS, linkedEntries } from './model';
-import { streaks, levelInfo, weeklyProgress, achievements } from './stats';
-import { mergeData, serialize, parse } from './merge';
+import { dayBonus, maxScore, emptyData, dayScore, addDays, weekStart, isoWeek, Data, Day, normalizeData, toggleOption, isPicked, maxPts, linkedEntries } from '../core/model';
+import { setProfile } from '../core/profile';
+import { julian, rankFor, CONFIG_VERSION, GROUPS } from './profile';
+import { streaks, levelInfo, weeklyProgress, achievements } from '../core/stats';
+import { mergeData, serialize, parse } from '../core/merge';
+
+setProfile(julian);
 
 const full = (pts: number): Day => ({ h: Object.fromEntries(['mad','aco','sol','solm','ayu','azu','hid','alc','lec','abs','fue','aer'].map((id) => [id, { o: 'x', p: pts }])), u: 1 });
 
