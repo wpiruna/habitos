@@ -21,9 +21,9 @@ nunca se mezclan.
 
 ## Hábitos Carol
 
-- **Hoy**: diez hábitos (aeróbico, fuerza, paseo con Jupi, relajación, lectura, móvil, acostarse temprano,
-  agua, hidratos, hablar con papás) que suman 100 *huellitas*. El corazón se llena y Jupi y Paquita
-  se despiertan a medida que avanza el día. Al guardar, una pequeña celebración.
+- **Hoy**: once hábitos (aeróbico, fuerza, relajación, lectura, móvil, acostarse temprano, agua, hidratos
+  y, en «Cariño», paseo con Jupi, hablar con papás y mimar a Papá). El día se puntúa sobre 100 *huellitas*.
+  El corazón se llena y Jupi y Paquita se despiertan a medida que avanza el día. Al guardar, una pequeña celebración.
 - **Progreso**: evolución de las huellitas y de cada hábito.
 - **Logros**: niveles de jardín (Semillita → Bosque de mimos), días con mimos (60 o más), objetivos de la semana y postales.
 - **Ajustes**: igual que en la app de Julián.

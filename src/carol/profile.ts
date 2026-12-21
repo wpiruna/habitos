@@ -35,12 +35,6 @@ export function defaultConfig(): Config {
         { id: 'gt40', label: '>40′', pts: 10, v: 45 },
       ] },
       { id: 'fue', label: 'Fuerza', group: 'cuerpo', active: true, builtin: true, options: yesNo() },
-      { id: 'jupi', label: 'Paseo con Jupi', group: 'cuerpo', active: true, builtin: true, options: [
-        { id: 'no', label: 'No', pts: 1 },
-        { id: 'lt30', label: '<30′', pts: 5 },
-        { id: '30-60', label: '30–60′', pts: 8 },
-        { id: 'gt60', label: '>1 h', pts: 10 },
-      ] },
       { id: 'relax', label: 'Relajación', group: 'calma', active: true, builtin: true, options: [
         { id: 'nada', label: 'Nada', pts: 1 },
         { id: 'lt10', label: '<10′', pts: 5 },
@@ -77,7 +71,17 @@ export function defaultConfig(): Config {
         { id: 'moderado', label: 'Moder.', pts: 4 },
         { id: 'mucho', label: 'Mucho', pts: 1 },
       ] },
+      { id: 'jupi', label: 'Paseo con Jupi', group: 'carino', active: true, builtin: true, options: [
+        { id: 'no', label: 'No', pts: 1 },
+        { id: 'lt30', label: '<30′', pts: 5 },
+        { id: '30-60', label: '30–60′', pts: 8 },
+        { id: 'gt60', label: '>1 h', pts: 10 },
+      ] },
       { id: 'papas', label: 'Hablar con papás', group: 'carino', active: true, builtin: true, options: [
+        { id: 'si', label: 'Sí', pts: 10 },
+        { id: 'no', label: 'No', pts: 1 },
+      ] },
+      { id: 'papa', label: 'Mimar a Papá', group: 'carino', active: true, builtin: true, options: [
         { id: 'si', label: 'Sí', pts: 10 },
         { id: 'no', label: 'No', pts: 1 },
       ] },
@@ -97,7 +101,28 @@ export function defaultConfig(): Config {
   };
 }
 
-export const CONFIG_VERSION = 1;
+export const CONFIG_VERSION = 2;
+
+/** Pone al día la configuración guardada sin tocar lo que Carol haya cambiado a mano. */
+function migrateConfig(c: Config): Config {
+  if ((c.cv ?? 1) >= CONFIG_VERSION) return c;
+  const def = defaultConfig().habits;
+  let habits = [...c.habits];
+  // v2: el paseo con Jupi pasa a «Cariño» y llega «Mimar a Papá»
+  if ((c.cv ?? 1) < 2) {
+    const j = habits.findIndex((h) => h.id === 'jupi' && h.builtin && h.group === 'cuerpo');
+    if (j >= 0) {
+      const [jupi] = habits.splice(j, 1);
+      const at = habits.findIndex((h) => h.group === 'carino');
+      habits.splice(at < 0 ? habits.length : at, 0, { ...jupi, group: 'carino' });
+    }
+    if (!habits.some((h) => h.id === 'papa')) {
+      const after = habits.findIndex((h) => h.id === 'papas');
+      habits = [...habits.slice(0, after < 0 ? habits.length : after + 1), def.find((h) => h.id === 'papa')!, ...habits.slice(after < 0 ? habits.length : after + 1)];
+    }
+  }
+  return { ...c, habits, cv: CONFIG_VERSION };
+}
 
 // ---------- Niveles: un jardín que crece con las huellitas acumuladas ----------
 const LEVELS = ['Semillita', 'Brotecito', 'Brote feliz', 'Hojita', 'Florecilla', 'Flor abierta', 'Ramito', 'Macetero', 'Jardincito', 'Jardín en flor', 'Bosque de mimos'];
@@ -134,6 +159,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'movil', title: 'Desconectada', desc: '7 días seguidos con menos de 1,5 h de móvil', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'movil') >= 6) },
   { id: 'cama', title: 'Dulces sueños', desc: '7 noches seguidas acostándote antes de las 23 h', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'aco') >= 7) },
   { id: 'papas', title: 'Cerca de papá y mamá', desc: '20 días hablando con tus padres', target: 20, value: (c) => count(c, (d) => pts(d, 'papas') >= 10) },
+  { id: 'papa', title: 'Mimos para Papá', desc: '20 días mimando a Papá', target: 20, value: (c) => count(c, (d) => pts(d, 'papa') >= 10) },
   { id: 'fuerza', title: 'Fuerte y feliz', desc: '30 sesiones de fuerza', target: 30, value: (c) => count(c, (d) => pts(d, 'fue') >= 10) },
   { id: 'cardio', title: 'Corazón contento', desc: '1.000 minutos de aeróbico', target: 1000, value: (c) => { let m = 0; eachDay(c, (d) => { m += d?.h[AEROBIC_ID]?.v ?? 0; }); return m; } },
   { id: 'semana', title: 'Semana redonda', desc: 'Cumple todos los objetivos de una semana', target: 1, value: (c) => {
@@ -159,5 +185,6 @@ export const carol: AppProfile = {
   fallbackGroup: 'calma',
   defaultConfig,
   configVersion: CONFIG_VERSION,
+  migrateConfig,
   achievements: ACHIEVEMENTS,
 };
