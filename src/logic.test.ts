@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emptyData, dayScore, rankFor, addDays, weekStart, isoWeek, Data, Day, normalizeData, toggleOption, isPicked, maxPts, CONFIG_VERSION, GROUPS, linkedEntries } from './model';
+import { dayBonus, maxScore, emptyData, dayScore, rankFor, addDays, weekStart, isoWeek, Data, Day, normalizeData, toggleOption, isPicked, maxPts, CONFIG_VERSION, GROUPS, linkedEntries } from './model';
 import { streaks, levelInfo, weeklyProgress, achievements } from './stats';
 import { mergeData, serialize, parse } from './merge';
 
@@ -8,8 +8,8 @@ const full = (pts: number): Day => ({ h: Object.fromEntries(['mad','aco','sol','
 describe('puntuación', () => {
   it('nota 0-100 y hábitos sin marcar cuentan 0', () => {
     const c = emptyData().config;
-    expect(dayScore(full(10), c)).toBe(100);
-    expect(dayScore({ h: { mad: { o: 'lt7', p: 10 } }, u: 1 }, c)).toBe(8); // 10 de 120 puntos posibles
+    expect(dayScore(full(10), c)).toBe(110); // 100 + 10 de plus de sol
+    expect(dayScore({ h: { mad: { o: 'lt7', p: 10 } }, u: 1 }, c)).toBe(10); // 10 de 100 puntos posibles
     expect(dayScore(undefined, c)).toBe(0);
   });
   it('rangos', () => {
@@ -105,10 +105,10 @@ describe('cambios v2: ritmos circadianos, sol y aeróbico', () => {
   it('sol por momentos: cada tramo marcado suma', () => {
     const h = emptyData().config.habits.find((x) => x.id === 'solm')!;
     const op = (id: string) => h.options.find((o) => o.id === id)!;
-    expect(maxPts(h)).toBe(10);
+    expect(maxPts(h)).toBe(4);
     let e = toggleOption(h, undefined, op('manana'));
     e = toggleOption(h, e, op('tarde'));
-    expect(e).toEqual({ o: 'manana,tarde', p: 7 });
+    expect(e).toEqual({ o: 'manana,tarde', p: 3 });
     expect(isPicked(h, e, 'manana') && isPicked(h, e, 'tarde') && !isPicked(h, e, 'mediodia')).toBe(true);
     e = toggleOption(h, e, op('manana'));
     e = toggleOption(h, e, op('tarde'));
@@ -122,7 +122,7 @@ describe('cambios v2: ritmos circadianos, sol y aeróbico', () => {
     e = toggleOption(h, e, op('nada'));
     expect(e).toEqual({ o: 'nada', p: 0 });
     e = toggleOption(h, e, op('tarde'));
-    expect(e).toEqual({ o: 'tarde', p: 3 });
+    expect(e).toEqual({ o: 'tarde', p: 1 });
     expect(toggleOption(h, { o: 'nada', p: 0 }, op('nada'))).toBeUndefined();
   });
   it('sin sol, el momento del día se marca solo como «Nada»', () => {
@@ -148,7 +148,7 @@ describe('cambios v2: ritmos circadianos, sol y aeróbico', () => {
     expect(solm.label).toBe('Momento del sol');
     expect(m.config.weeklyGoals[0].minPts).toBe(8);
     expect(m.config.habits.length).toBe(12);
-    expect(m.config.cv).toBe(3);
+    expect(m.config.cv).toBe(CONFIG_VERSION);
   });
   it('aeróbico en tramos de 30 min a 1 h 30, con minutos', () => {
     const h = emptyData().config.habits.find((x) => x.id === 'aer')!;
@@ -213,5 +213,51 @@ describe('copias dañadas', () => {
     expect(day.note).toBeUndefined();
     expect(day.u).toBe(0);
     expect(d.days['basura']).toBeUndefined();
+  });
+});
+
+describe('el sol es un plus', () => {
+  const others = { mad: { o: 'lt7', p: 10 }, aco: { o: 'lt22', p: 10 }, ayu: { o: 'gt17', p: 10 }, azu: { o: 'nada', p: 10 }, hid: { o: 'nada', p: 10 },
+    alc: { o: 'nada', p: 10 }, lec: { o: 'gt60', p: 10 }, abs: { o: 'si', p: 10 }, fue: { o: 'si', p: 10 }, aer: { o: '90m', p: 10, v: 90 } };
+  it('sin sol se puede tener un día perfecto (100)', () => {
+    const c = emptyData().config;
+    expect(dayScore({ h: { ...others }, u: 1 }, c)).toBe(100);
+    expect(dayScore({ h: { ...others, sol: { o: 'nada', p: 0 }, solm: { o: 'nada', p: 0 } }, u: 1 }, c)).toBe(100);
+  });
+  it('el sol suma hasta 10 puntos encima: tiempo 6 + momento 4', () => {
+    const c = emptyData().config;
+    expect(maxScore(c)).toBe(110);
+    const d = { h: { ...others, sol: { o: 'gt90', p: 6 }, solm: { o: 'manana,mediodia,tarde', p: 4 } }, u: 1 };
+    expect(dayBonus(d, c)).toBe(10);
+    expect(dayScore(d, c)).toBe(110);
+    expect(dayScore({ h: { sol: { o: '45-90', p: 4 }, solm: { o: 'manana', p: 2 } }, u: 1 }, c)).toBe(6);
+  });
+  it('v4: pasa los días guardados a la escala nueva del sol', () => {
+    const old: any = emptyData();
+    old.config.cv = 3;
+    const sol = old.config.habits.find((h: any) => h.id === 'sol');
+    const solm = old.config.habits.find((h: any) => h.id === 'solm');
+    delete sol.bonus; delete solm.bonus; delete sol.hint;
+    sol.options = [{ id: 'nada', label: 'Nada', pts: 1 }, { id: '15-45', label: '15–45′', pts: 4 }, { id: '45-90', label: '45–90′', pts: 7 }, { id: 'gt90', label: '>90′', pts: 10 }];
+    solm.options = [{ id: 'nada', label: 'Nada', pts: 0, x: true }, { id: 'manana', label: 'Mañana', pts: 4 }, { id: 'mediodia', label: 'Mediodía', pts: 3 }, { id: 'tarde', label: 'Tarde', pts: 3 }];
+    solm.hint = 'Puedes marcar varios: cada tramo suma';
+    solm.label = 'Momento solar';
+    old.days['2026-12-19'] = { h: { ...others, sol: { o: 'gt90', p: 10 }, solm: { o: 'manana,tarde', p: 7 } }, u: 5 };
+    const m = normalizeData(JSON.parse(JSON.stringify(old)));
+    const ns = m.config.habits.find((h) => h.id === 'sol')!;
+    const nm = m.config.habits.find((h) => h.id === 'solm')!;
+    expect([ns.bonus, nm.bonus]).toEqual([true, true]);
+    expect(ns.options.map((o) => o.pts)).toEqual([0, 2, 4, 6]);
+    expect(nm.options.map((o) => o.pts)).toEqual([0, 2, 1, 1]);
+    expect(nm.label).toBe('Momento solar');
+    expect(nm.hint).toContain('Plus');
+    expect(m.days['2026-12-19'].h.sol.p).toBe(6);
+    expect(m.days['2026-12-19'].h.solm.p).toBe(3);
+    expect(m.days['2026-12-19'].u).toBe(5);
+    expect(dayScore(m.days['2026-12-19'], m.config)).toBe(109);
+    // otra vez: no cambia nada
+    const again = normalizeData(JSON.parse(JSON.stringify(m)));
+    expect(again.config.u).toBe(m.config.u);
+    expect(again.days['2026-12-19']).toEqual(m.days['2026-12-19']);
   });
 });

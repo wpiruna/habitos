@@ -5,7 +5,7 @@ Es una PWA: se instala en el móvil (Android/iPhone) y en el PC desde el navegad
 
 ## Qué hace
 
-- **Hoy**: marcas cada hábito con un toque. La nota del día (0–100) es tu *nivel de poder* y sube de rango:
+- **Hoy**: marcas cada hábito con un toque. La nota del día (0–100, más hasta +10 de plus por tomar el sol) es tu *nivel de poder* y sube de rango:
   Aprendiz → Guerrero (40) → Élite (70) → Legendario (90). Peso, tensión, misiones del día y nota libre.
 - **Progreso**: evolución de la nota, de cada hábito, del peso y la tensión; mapa del año y revisión semanal.
 - **Logros**: nivel por experiencia acumulada, racha con comodín semanal, objetivos de la semana y medallas.

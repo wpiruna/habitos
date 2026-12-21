@@ -14,6 +14,11 @@ export type Habit = {
   multi?: boolean;
   /** Aclaración que se muestra bajo el nombre. */
   hint?: string;
+  /**
+   * Plus: sus puntos se suman directamente a la nota, sin contar en el máximo.
+   * Si no se hace, no resta: el día perfecto (100) se logra sin él.
+   */
+  bonus?: boolean;
 };
 /** Lo que se registra de un hábito en un día: opción elegida, sus puntos y (si aplica) su valor numérico. */
 export type Entry = { o: string; p: number; v?: number };
@@ -64,6 +69,9 @@ const yesNo = (): Option[] => [
   { id: 'si', label: 'Sí', pts: 10 },
 ];
 
+const SOL_HINT = 'Plus: suma hasta 6 puntos extra a tu nota. Si no hay sol, no pierdes nada';
+const SOLM_HINT = 'Plus: hasta 4 puntos extra. Puedes marcar varios: cada tramo suma';
+
 export function defaultConfig(): Config {
   return {
     habits: [
@@ -80,17 +88,17 @@ export function defaultConfig(): Config {
         { id: '23-24', label: '23–00', pts: 4 },
         { id: 'gt24', label: '>00h', pts: 1 },
       ] },
-      { id: 'sol', label: 'Sol: tiempo', group: 'despertar', active: true, builtin: true, options: [
-        { id: 'nada', label: 'Nada', pts: 1 },
-        { id: '15-45', label: '15–45′', pts: 4 },
-        { id: '45-90', label: '45–90′', pts: 7 },
-        { id: 'gt90', label: '>90′', pts: 10 },
+      { id: 'sol', label: 'Sol: tiempo', group: 'despertar', active: true, builtin: true, bonus: true, hint: SOL_HINT, options: [
+        { id: 'nada', label: 'Nada', pts: 0 },
+        { id: '15-45', label: '15–45′', pts: 2 },
+        { id: '45-90', label: '45–90′', pts: 4 },
+        { id: 'gt90', label: '>90′', pts: 6 },
       ] },
-      { id: 'solm', label: 'Sol: momento del día', group: 'despertar', active: true, builtin: true, multi: true, hint: 'Puedes marcar varios: cada tramo suma', options: [
+      { id: 'solm', label: 'Sol: momento del día', group: 'despertar', active: true, builtin: true, bonus: true, multi: true, hint: SOLM_HINT, options: [
         { id: 'nada', label: 'Nada', pts: 0, x: true },
-        { id: 'manana', label: 'Mañana', pts: 4 },
-        { id: 'mediodia', label: 'Mediodía', pts: 3 },
-        { id: 'tarde', label: 'Tarde', pts: 3 },
+        { id: 'manana', label: 'Mañana', pts: 2 },
+        { id: 'mediodia', label: 'Mediodía', pts: 1 },
+        { id: 'tarde', label: 'Tarde', pts: 1 },
       ] },
       { id: 'ayu', label: 'Ayuno', group: 'combustible', active: true, builtin: true, options: [
         { id: 'lt13', label: '<13h', pts: 2 },
@@ -132,13 +140,14 @@ export function defaultConfig(): Config {
   };
 }
 
-export const CONFIG_VERSION = 3;
+export const CONFIG_VERSION = 4;
 
 /**
  * Lleva una configuración guardada al esquema actual.
  * v2: «Al despertar» pasa a ritmos circadianos (Acostarse, Sol en tiempo + momento del día)
  * y el aeróbico se mide en tramos de 30 min a 1 h 30.
  * v3: «Sol: momento del día» gana la opción «Nada» (0 puntos, excluyente).
+ * v4: el sol pasa a ser un plus (hasta +10 sobre la nota): tiempo 0/2/4/6 y momento 0/2/1/1.
  */
 export function migrateConfig(c: Config): Config {
   if ((c.cv ?? 1) >= CONFIG_VERSION) return c;
@@ -162,6 +171,20 @@ export function migrateConfig(c: Config): Config {
   const solm = habits.findIndex((h) => h.id === 'solm' && h.builtin);
   if (solm >= 0 && !habits[solm].options.some((o) => o.id === 'nada')) {
     habits[solm] = { ...habits[solm], options: [{ ...fresh('solm').options[0] }, ...habits[solm].options] };
+  }
+  // v4: el sol, plus con su nueva escala (se respetan nombres y opciones añadidas a mano)
+  if ((c.cv ?? 1) < 4) {
+    for (const id of ['sol', 'solm']) {
+      const i = habits.findIndex((h) => h.id === id && h.builtin);
+      if (i < 0) continue;
+      const def = fresh(id);
+      const oldHint = id === 'sol' ? undefined : 'Puedes marcar varios: cada tramo suma';
+      habits[i] = {
+        ...habits[i], bonus: true,
+        hint: habits[i].hint === oldHint ? def.hint : habits[i].hint,
+        options: habits[i].options.map((o) => { const d = def.options.find((x) => x.id === o.id); return d ? { ...o, pts: d.pts } : o; }),
+      };
+    }
   }
   return { ...c, habits, weeklyGoals, cv: CONFIG_VERSION, u: Math.max(Date.now(), (c.u ?? 0) + 1) };
 }
@@ -223,7 +246,19 @@ export function normalizeData(input: any): Data {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
     days[k] = cleanDay(src[k]);
   }
-  return { v: 1, config: migrateConfig(config), days };
+  const migratedConfig = migrateConfig(config);
+  // Días guardados con la escala antigua del sol: se recalculan sus puntos (sin tocar la fecha de cambio,
+  // así todos los dispositivos llegan al mismo resultado por su cuenta).
+  if ((config.cv ?? 1) < 4) {
+    for (const k of Object.keys(days)) {
+      for (const h of migratedConfig.habits) {
+        if (!h.bonus) continue;
+        const e = days[k].h[h.id];
+        if (e) days[k].h[h.id] = { ...e, p: entryPoints(h, e) };
+      }
+    }
+  }
+  return { v: 1, config: migratedConfig, days };
 }
 
 // ---------- Puntuación ----------
@@ -270,19 +305,50 @@ export function linkedEntries(c: Config, h: Habit, e: Entry | undefined): Record
 export const entryLabel = (h: Habit, e: Entry) =>
   e.o.split(',').map((id) => h.options.find((x) => x.id === id)?.label ?? id).join(' + ');
 
-/** Nota del día de 0 a 100. Los hábitos sin marcar cuentan 0, así la nota crece a medida que registras. */
+/** Puntos de un registro según las opciones actuales del hábito (si alguna ya no existe, los que se guardaron). */
+export function entryPoints(h: Habit, e: Entry): number {
+  const ids = h.multi ? e.o.split(',') : [e.o];
+  let total = 0;
+  for (const id of ids) {
+    const o = h.options.find((x) => x.id === id);
+    if (!o) return e.p;
+    total += o.pts;
+  }
+  return total;
+}
+
+/** Puntos extra del día por hábitos «plus» (el sol): se suman tal cual a la nota. */
+export function dayBonus(day: Day | undefined, c: Config): number {
+  if (!day) return 0;
+  let bonus = 0;
+  for (const h of activeHabits(c)) {
+    if (!h.bonus) continue;
+    const e = day.h[h.id];
+    if (e) bonus += Math.min(entryPoints(h, e), maxPts(h));
+  }
+  return bonus;
+}
+
+/**
+ * Nota del día: 0–100 con los hábitos normales (los sin marcar cuentan 0, así crece a medida
+ * que registras) más los puntos «plus» encima. Un día perfecto es 100; con sol puede pasar de 100.
+ */
 export function dayScore(day: Day | undefined, c: Config): number {
   if (!day) return 0;
   let sum = 0;
   let max = 0;
   for (const h of activeHabits(c)) {
+    if (h.bonus) continue;
     const m = maxPts(h);
     max += m;
     const e = day.h[h.id];
     if (e) sum += Math.min(e.p, m);
   }
-  return max ? Math.round((sum / max) * 100) : 0;
+  return Math.round((max ? (sum / max) * 100 : 0) + dayBonus(day, c));
 }
+
+/** Nota máxima posible (100 + todos los plus). */
+export const maxScore = (c: Config) => 100 + activeHabits(c).filter((h) => h.bonus).reduce((s, h) => s + maxPts(h), 0);
 
 export function filledCount(day: Day | undefined, c: Config): number {
   if (!day) return 0;

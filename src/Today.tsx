@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   GROUPS, AEROBIC_ID, GroupId, activeHabits, dayScore, filledCount, rankFor, todayKey, addDays, weekStart, longDate,
-  DAY_LETTERS, Habit, Option, newId, isPicked, toggleOption, entryLabel, linkedEntries,
+  DAY_LETTERS, Habit, Option, newId, isPicked, toggleOption, entryLabel, linkedEntries, dayBonus, maxScore,
 } from './model';
 import { useData, updateDay, resetDay, restoreDay, dayGen } from './store';
 import { streaks, isDone, firstKey } from './stats';
@@ -176,7 +176,9 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   };
   const dayName = rel ? rel.toLowerCase() : longDate(dateKey);
   const power = (score * 100).toLocaleString('es-ES');
-  const kiMsg = next ? `¡A por el rango ${next.name}! Faltan ${next.min - score} puntos` : '¡Poder legendario desbloqueado!';
+  const bonus = dayBonus(day, c);
+  const kiMsg = score >= 100 ? `¡Día perfecto!${bonus ? ` Con +${bonus} de plus solar` : ''}`
+    : next ? `¡A por el rango ${next.name}! Faltan ${next.min - score} puntos` : '¡Poder legendario desbloqueado!';
 
   return (
     <div class="app today" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -229,12 +231,12 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
 
       <section class="ki" ref={kiRef}>
         <div class="kihead"><h2>BARRA DE KI DIARIA</h2><span class="pct">{score}%</span></div>
-        <div class="kibar" role="progressbar" aria-label="Nota del día" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score}>
-          <div class="kifill" style={{ width: `${score}%` }} />
+        <div class={`kibar ${score > 100 ? 'over' : ''}`} role="progressbar" aria-label="Nota del día" aria-valuemin={0} aria-valuemax={maxScore(c)} aria-valuenow={score}>
+          <div class="kifill" style={{ width: `${Math.min(score, 100)}%` }} />
           <svg viewBox="0 0 300 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,18 40,10 70,20 110,6 150,22 190,9 230,19 260,8 300,16" fill="none" stroke="#fff" stroke-width="1.6" opacity=".75" /></svg>
         </div>
         <div class="kimsg"><span>{kiMsg}</span></div>
-        <small class="kicount">{filled} de {habits.length} hábitos marcados</small>
+        <small class="kicount">{filled} de {habits.length} hábitos marcados{bonus ? <> · <b class="sunplus">☀ +{bonus} de plus</b></> : null}</small>
       </section>
 
       {GROUPS.map((g) => {
@@ -257,7 +259,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
                       <span class="kib">+{e ? e.p : 0} KI</span>
                     </span>
                     <span class="txt">
-                      <b>{h.label.toUpperCase()}</b>
+                      <b>{h.label.toUpperCase()}{h.bonus ? <span class="plus" title="Plus: suma puntos extra, no resta si no lo haces">PLUS</span> : null}</b>
                       {art.sub ? <small>{art.sub}</small> : null}
                       <span class="det">{e ? entryLabel(h, e) : 'Toca para marcar'}</span>
                     </span>

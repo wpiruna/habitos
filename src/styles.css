@@ -195,6 +195,10 @@ select.field { appearance: none; }
 .kimsg { display: flex; justify-content: center; margin-top: 8px; }
 .kimsg span { background: #0B1430; border: 1px solid var(--gold); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; color: #FFE7A0; text-align: center; }
 .kicount { display: block; text-align: center; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.kibar.over { border-color: #FFF3C4; box-shadow: 0 0 22px rgba(255,236,170,.85), 0 0 4px #fff inset; }
+.kibar.over .kifill { background: linear-gradient(90deg, #FF8A1F, #FFC93C 45%, #FFF3C4 80%, #fff); }
+.kicount .sunplus { color: #FFE7A0; font-weight: 700; }
+.hcard .plus { display: inline-block; vertical-align: 2px; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: #FFE7A0; color: #5A3A00; font: 800 10px/1.4 var(--body); letter-spacing: .6px; }
 .ki.flash .kibar { animation: kiflash .9s ease-out 1; }
 
 .group { display: flex; flex-direction: column; gap: 10px; }

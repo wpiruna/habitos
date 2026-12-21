@@ -232,6 +232,7 @@ function HabitsEditor() {
           <summary><span style={{ color: h.active ? 'var(--text)' : 'var(--muted)' }}>{h.label}{h.active ? '' : ' (oculto)'}</span></summary>
           <div class="inside">
             <div class="toggle"><span>Activo</span><Switch on={h.active} label={`Activar ${h.label}`} onChange={(v) => upd(h.id, (x) => { x.active = v; })} /></div>
+            <div class="toggle"><span>Plus: sus puntos se suman a la nota como extra y no resta si no lo haces (como el sol)</span><Switch on={!!h.bonus} label={`Plus en ${h.label}`} onChange={(v) => upd(h.id, (x) => { if (v) x.bonus = true; else delete x.bonus; })} /></div>
             <div class="toggle"><span>Se pueden marcar varias opciones (suman puntos)</span><Switch on={!!h.multi} label={`Selección múltiple en ${h.label}`} onChange={(v) => upd(h.id, (x) => { if (v) x.multi = true; else delete x.multi; })} /></div>
             <label class="lbl">Nombre<input class="field" value={h.label} onChange={(e) => upd(h.id, (x) => { x.label = (e.target as HTMLInputElement).value || x.label; })} /></label>
             <label class="lbl">Sección
@@ -239,7 +240,7 @@ function HabitsEditor() {
                 {GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
               </select>
             </label>
-            <span class="sub">{h.multi ? 'Opciones (texto y puntos; se suman las marcadas)' : 'Opciones (texto y puntos de 0 a 10)'}</span>
+            <span class="sub">{h.bonus ? 'Opciones (texto y puntos extra que suma a la nota)' : h.multi ? 'Opciones (texto y puntos; se suman las marcadas)' : 'Opciones (texto y puntos de 0 a 10)'}</span>
             {h.options.map((o) => (
               <div class="optrow" key={o.id}>
                 <input class="field" aria-label="Texto de la opción" value={o.label} onChange={(e) => upd(h.id, (x) => { const y = x.options.find((z) => z.id === o.id); if (y) y.label = (e.target as HTMLInputElement).value || y.label; })} />

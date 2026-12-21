@@ -56,7 +56,7 @@ function LineChart({ series, keys, min, max, height = 150, goal, unit = '', conn
 }
 
 const ptsColor = (p: number, m: number) => (p >= m * 0.85 ? '#FFC93C' : p >= m * 0.6 ? '#FF8A1F' : p >= m * 0.35 ? '#8F5A3A' : '#FF5A6E');
-const heatColor = (s: number | null) => s == null ? '#1E2748' : s >= 90 ? '#4CC3FF' : s >= 70 ? '#FFC93C' : s >= 40 ? '#FF8A1F' : '#6B4A3A';
+const heatColor = (s: number | null) => s == null ? '#1E2748' : s >= 100 ? '#9EE7FF' : s >= 90 ? '#4CC3FF' : s >= 70 ? '#FFC93C' : s >= 40 ? '#FF8A1F' : '#6B4A3A';
 
 export function Progress({ goSettings }: { goSettings: () => void }) {
   const data = useData();
@@ -124,7 +124,7 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
           <div class="stat"><b>{possible ? `${doneDays}/${possible}` : '—'}</b><span>días cumplidos</span></div>
         </div>
         {recorded.length ? (
-          <LineChart keys={keys} min={0} max={100} goal={c.threshold}
+          <LineChart keys={keys} min={0} max={best > 100 ? 110 : 100} goal={c.threshold}
             series={[{ values: scores, color: '#FF8A1F' }, { values: movingAvg(scores), color: '#4CC3FF', width: 1.5, dash: '4 3' }]} />
         ) : <div class="empty">Aún no hay días registrados en este periodo.</div>}
       </section>
@@ -185,7 +185,7 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
         <div class="heat" role="img" aria-label="Mapa de calor del último año">
           {heat.map((h) => <div key={h.k} title={h.s != null ? `${shortDate(h.k)}: ${h.s}` : shortDate(h.k)} style={{ background: h.s === undefined ? 'transparent' : heatColor(h.s), outline: h.k === today ? '1px solid #fff' : undefined }} />)}
         </div>
-        <div class="legend"><span>menos</span><i style={{ background: '#1E2748' }} /><i style={{ background: '#6B4A3A' }} /><i style={{ background: '#FF8A1F' }} /><i style={{ background: '#FFC93C' }} /><i style={{ background: '#4CC3FF' }} /><span>más</span></div>
+        <div class="legend"><span>menos</span><i style={{ background: '#1E2748' }} /><i style={{ background: '#6B4A3A' }} /><i style={{ background: '#FF8A1F' }} /><i style={{ background: '#FFC93C' }} /><i style={{ background: '#4CC3FF' }} /><i style={{ background: '#9EE7FF' }} /><span>más</span></div>
       </section>
 
       <section class="card">
