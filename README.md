@@ -21,8 +21,9 @@ nunca se mezclan.
 
 ## Hábitos Carol
 
-- **Hoy**: once hábitos (aeróbico, fuerza, relajación, lectura, móvil, acostarse temprano, agua, hidratos
-  y, en «Cariño», paseo con Jupi, hablar con papás y mimar a Papá). El día se puntúa sobre 100 *huellitas*.
+- **Hoy**: 30 hábitos en ocho secciones (Levantarse, Cuerpo, Calma, Mente, Cuidado personal, Casa y organización,
+  Amorcitos y Tareas obligatorias), con los puntos que eligió Carol. El día se puntúa sobre 100 *huellitas*;
+  hay dos opciones que restan, pero la nota nunca baja de 0. Cada hábito enseña cómo va su meta de la semana.
   El corazón se llena y Jupi y Paquita se despiertan a medida que avanza el día. Al guardar, una pequeña celebración.
 - **Progreso**: evolución de las huellitas y de cada hábito.
 - **Logros**: niveles de jardín (Semillita → Bosque de mimos), días con mimos (60 o más), objetivos de la semana y postales.

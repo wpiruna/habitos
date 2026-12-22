@@ -3,6 +3,7 @@ import { activeHabits, dayScore, rangeKeys, todayKey, shortDate, addDays, weekSt
 import { useData } from '../core/store';
 import { habitAverage, isDone, firstKey } from '../core/stats';
 import { Header } from '../core/ui';
+import { GROUPS } from './profile';
 import { LineChart, movingAvg } from '../core/chart';
 
 const RANGES = [
@@ -13,7 +14,7 @@ const RANGES = [
 ];
 
 const GRID = '#EADBEF';
-const ptsColor = (p: number, m: number) => (p >= m * 0.85 ? '#E58AA0' : p >= m * 0.6 ? '#F4A3B5' : p >= m * 0.35 ? '#F3C79E' : '#D9CCE0');
+const ptsColor = (r: number) => (r >= 0.85 ? '#E58AA0' : r >= 0.6 ? '#F4A3B5' : r >= 0.35 ? '#F3C79E' : '#D9CCE0');
 const heatColor = (s: number | null) => s == null ? '#F3ECEF' : s >= 90 ? '#D9667F' : s >= 70 ? '#EE8FA6' : s >= 40 ? '#F7C1CE' : '#FBE3EA';
 
 export function Progress({ goSettings }: { goSettings: () => void }) {
@@ -37,9 +38,11 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
   const habit = habits.find((h) => h.id === habitId) ?? habits[0];
   const hVals = keys.map((k) => data.days[k]?.h[habit?.id ?? '']?.p ?? null);
   const hm = habit ? maxPts(habit) : 10;
+  // Los hábitos sin puntos (Los remedios) se miden por hecho / no hecho
+  const ratios = keys.map((k) => { const e = data.days[k]?.h[habit?.id ?? '']; return e ? (hm > 0 ? Math.max(0, Math.min(1, e.p / hm)) : e.o === 'no' ? 0 : 1) : null; });
   const hRec = hVals.filter((v): v is number => v != null);
   const hAvg = hRec.length ? hRec.reduce((a, b) => a + b, 0) / hRec.length : null;
-  const hGood = hRec.filter((v) => v >= hm * 0.7).length;
+  const hGood = ratios.filter((v) => v != null && v >= 0.7).length;
   const aerMin = keys.reduce((a, k) => a + (data.days[k]?.h[AEROBIC_ID]?.v ?? 0), 0);
 
   const heatStart = addDays(weekStart(today), -52 * 7);
@@ -74,20 +77,23 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
 
       <section class="card">
         <h2 class="h2">Por hábito</h2>
-        <div class="chips-free" role="group" aria-label="Hábito">
-          {habits.map((h) => <button key={h.id} class={`chip small ${habit?.id === h.id ? 'on' : ''}`} aria-pressed={habit?.id === h.id} onClick={() => setHabitId(h.id)}>{h.label}</button>)}
-        </div>
+        <select class="field" aria-label="Hábito" value={habit?.id} onChange={(e) => setHabitId((e.target as HTMLSelectElement).value)}>
+          {GROUPS.map((g) => {
+            const hs = habits.filter((h) => h.group === g.id);
+            return hs.length ? <optgroup key={g.id} label={g.label}>{hs.map((h) => <option key={h.id} value={h.id}>{h.label}</option>)}</optgroup> : null;
+          })}
+        </select>
         {habit ? (
           <>
             <div class="stats3">
-              <div class="stat"><b>{hAvg == null ? '—' : hAvg.toFixed(1).replace('.', ',')}</b><span>media /{hm}</span></div>
+              <div class="stat"><b>{hAvg == null || hm <= 0 ? '—' : hAvg.toFixed(1).replace('.', ',')}</b><span>{hm > 0 ? `media de ${hm}` : 'sin puntos'}</span></div>
               <div class="stat"><b>{hRec.length ? Math.round((hGood / hRec.length) * 100) : 0}%</b><span>días buenos</span></div>
               <div class="stat"><b>{hRec.length}</b><span>registros</span></div>
             </div>
             {hRec.length ? (
               <div>
                 <div class="bars" aria-hidden="true">
-                  {hVals.map((v, i) => <div key={i} style={{ height: v == null ? '2px' : `${Math.max(4, (v / hm) * 100)}%`, background: v == null ? '#F3ECEF' : ptsColor(v, hm) }} />)}
+                  {ratios.map((v, i) => <div key={i} style={{ height: v == null ? '2px' : `${Math.max(4, v * 100)}%`, background: v == null ? '#F3ECEF' : ptsColor(v) }} />)}
                 </div>
                 <div class="xlabs"><span>{shortDate(keys[0])}</span><span>{shortDate(keys[keys.length - 1])}</span></div>
               </div>
@@ -110,11 +116,11 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
         <table class="review">
           <thead><tr><th>Hábito</th><th style={{ textAlign: 'right' }}>Esta</th><th style={{ textAlign: 'right' }}>Anterior</th><th><span class="sr">Tendencia</span></th></tr></thead>
           <tbody>
-            {habits.map((h) => {
+            {GROUPS.flatMap((g) => habits.filter((h) => h.group === g.id && maxPts(h) > 0)).map((h) => {
               const a = habitAverage(data, h.id, thisWeek);
               const b = habitAverage(data, h.id, lastWeek);
               const diff = a != null && b != null ? a - b : null;
-              const same = diff == null || Math.abs(diff) < 0.5;
+              const same = diff == null || Math.abs(diff) < maxPts(h) * 0.05;
               return (
                 <tr key={h.id}>
                   <td>{h.label}</td>

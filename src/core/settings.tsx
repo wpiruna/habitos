@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 // Secciones de Ajustes comunes a todas las apps: sincronización, instalación, copias,
 // objetivos semanales, hábitos, preferencias y borrado.
 import type { ComponentChildren } from 'preact';
-import { Habit, newId, maxPts, activeHabits, dayScore, todayKey, Data, entryLabel, groups } from './model';
+import { Habit, WeeklyGoal, goalLevel, newId, activeHabits, dayScore, todayKey, Data, entryLabel, groups } from './model';
 import { profile } from './profile';
 import { useData, updateConfig, getData, setData, wipeLocal } from './store';
 import { getSettings, saveSettings, syncNow, testConnection, useSync, SyncSettings } from './sync';
@@ -172,8 +172,13 @@ export function WeeklyGoals() {
   const data = useData();
   const c = data.config;
   const habits = activeHabits(c);
-  const upd = (id: string, patch: Partial<{ habit: string; minPts: number; times: number }>) =>
-    updateConfig((cc) => { cc.weeklyGoals = cc.weeklyGoals.map((g) => (g.id === id ? { ...g, ...patch } : g)); });
+  const upd = (id: string, patch: Partial<WeeklyGoal>) =>
+    updateConfig((cc) => { cc.weeklyGoals = cc.weeklyGoals.map((g) => {
+      if (g.id !== id) return g;
+      const next = { ...g, ...patch };
+      if (next.opt == null) delete next.opt;
+      return next;
+    }); });
   return (
     <section class="card">
       <h2 class="h2">Objetivos semanales</h2>
@@ -183,16 +188,16 @@ export function WeeklyGoals() {
         const opts = h ? [...h.options].sort((a, b) => a.pts - b.pts) : [];
         return (
           <details class="box" key={g.id}>
-            <summary>{h ? `${goalLabel(h, g.minPts)} · ${g.times}/sem` : 'Hábito eliminado'}</summary>
+            <summary>{h ? `${goalLabel(h, g.minPts, g.opt)} · ${g.times}/sem` : 'Hábito eliminado'}</summary>
             <div class="inside">
               <label class="lbl">Hábito
-                <select class="field" value={g.habit} onChange={(e) => { const id = (e.target as HTMLSelectElement).value; const nh = c.habits.find((x) => x.id === id); upd(g.id, { habit: id, minPts: nh ? maxPts(nh) : 10 }); }}>
+                <select class="field" value={g.habit} onChange={(e) => { const id = (e.target as HTMLSelectElement).value; const nh = c.habits.find((x) => x.id === id); if (nh) upd(g.id, { habit: id, opt: undefined, ...goalLevel(nh) }); }}>
                   {(habits.some((x) => x.id === g.habit) || !h ? habits : [h, ...habits]).map((x) => <option key={x.id} value={x.id}>{x.label}{x.active ? '' : ' (oculto)'}</option>)}
                 </select>
               </label>
               <label class="lbl">Como mínimo
-                <select class="field" value={String(g.minPts)} onChange={(e) => upd(g.id, { minPts: Number((e.target as HTMLSelectElement).value) })}>
-                  {opts.map((o) => <option key={o.id} value={String(o.pts)}>{o.label} ({o.pts} pts)</option>)}
+                <select class="field" value={g.opt ?? opts.find((o) => o.pts >= g.minPts)?.id ?? ''} onChange={(e) => { if (h) upd(g.id, { opt: undefined, ...goalLevel(h, (e.target as HTMLSelectElement).value) }); }}>
+                  {opts.map((o) => <option key={o.id} value={o.id}>{o.label} ({o.pts} pts)</option>)}
                 </select>
               </label>
               <label class="lbl">Días por semana
@@ -208,7 +213,7 @@ export function WeeklyGoals() {
       <button class="btn ghost" onClick={() => {
         const h = habits[0];
         if (!h) return;
-        updateConfig((cc) => { cc.weeklyGoals.push({ id: newId('wg'), habit: h.id, minPts: maxPts(h), times: 3 }); });
+        updateConfig((cc) => { cc.weeklyGoals.push({ id: newId('wg'), habit: h.id, ...goalLevel(h), times: 3 }); });
       }}>+ Añadir objetivo semanal</button>
     </section>
   );
@@ -220,6 +225,8 @@ export function HabitsEditor() {
   const c = data.config;
   const [newName, setNewName] = useState('');
   const [newGroup, setNewGroup] = useState<string>(profile().fallbackGroup);
+  const [minP, maxP] = profile().ptsRange ?? [0, 10];
+  const [noP, siP] = profile().newHabitPts ?? [1, 10];
   const upd = (id: string, fn: (h: Habit) => void) => updateConfig((cc) => { const h = cc.habits.find((x) => x.id === id); if (h) fn(h); });
   const move = (id: string, dir: -1 | 1) => updateConfig((cc) => {
     const i = cc.habits.findIndex((x) => x.id === id);
@@ -245,11 +252,11 @@ export function HabitsEditor() {
                 {groups().map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
               </select>
             </label>
-            <span class="sub">{h.bonus ? 'Opciones (texto y puntos extra que suma a la nota)' : h.multi ? 'Opciones (texto y puntos; se suman las marcadas)' : 'Opciones (texto y puntos de 0 a 10)'}</span>
+            <span class="sub">{h.bonus ? 'Opciones (texto y puntos extra que suma a la nota)' : h.multi ? 'Opciones (texto y puntos; se suman las marcadas)' : `Opciones (texto y puntos de ${minP} a ${maxP})`}</span>
             {h.options.map((o) => (
               <div class="optrow" key={o.id}>
                 <input class="field" aria-label="Texto de la opción" value={o.label} onChange={(e) => upd(h.id, (x) => { const y = x.options.find((z) => z.id === o.id); if (y) y.label = (e.target as HTMLInputElement).value || y.label; })} />
-                <input class="field" aria-label="Puntos" inputMode="numeric" value={String(o.pts)} onChange={(e) => { const n = Math.max(0, Math.min(10, Math.round(Number((e.target as HTMLInputElement).value) || 0))); upd(h.id, (x) => { const y = x.options.find((z) => z.id === o.id); if (y) y.pts = n; }); }} />
+                <input class="field" aria-label="Puntos" inputMode={minP < 0 ? 'text' : 'numeric'} value={String(o.pts)} onChange={(e) => { const n = Math.max(minP, Math.min(maxP, Math.round(Number((e.target as HTMLInputElement).value.replace('−', '-')) || 0))); upd(h.id, (x) => { const y = x.options.find((z) => z.id === o.id); if (y) y.pts = n; }); }} />
                 <button class="btn ghost small" aria-label={`Quitar opción ${o.label}`} disabled={h.options.length <= 2} onClick={() => upd(h.id, (x) => { x.options = x.options.filter((z) => z.id !== o.id); })}>×</button>
               </div>
             ))}
@@ -270,7 +277,7 @@ export function HabitsEditor() {
         e.preventDefault();
         const name = newName.trim();
         if (!name) return;
-        updateConfig((cc) => { cc.habits.push({ id: newId('h'), label: name, group: newGroup, active: true, options: [{ id: 'no', label: 'No', pts: 1 }, { id: 'si', label: 'Sí', pts: 10 }] }); });
+        updateConfig((cc) => { cc.habits.push({ id: newId('h'), label: name, group: newGroup, active: true, options: [{ id: 'no', label: 'No', pts: noP }, { id: 'si', label: 'Sí', pts: siP }] }); });
         setNewName('');
         toast(`Hábito «${name}» añadido (Sí/No). Puedes cambiar sus opciones aquí.`);
       }}>

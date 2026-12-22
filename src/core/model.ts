@@ -32,10 +32,13 @@ export type Day = {
   bp?: { s: number; d: number };
   goals?: Goal[];
   note?: string;
+  /** Nota que tuvo el día con un baremo anterior: se respeta mientras no se cambie lo marcado. */
+  s?: number;
   /** Última modificación (ms). Se usa para fusionar entre dispositivos. */
   u: number;
 };
-export type WeeklyGoal = { id: string; habit: string; minPts: number; times: number };
+/** `opt`: cuenta solo los días con esa opción (para opciones que empatan a puntos, p. ej. Sí 0 / No 0). */
+export type WeeklyGoal = { id: string; habit: string; minPts: number; times: number; opt?: string };
 export type Config = {
   habits: Habit[];
   activities: string[];
@@ -88,6 +91,7 @@ function cleanDay(input: any): Day {
     if (g.length) out.goals = g;
   }
   if (typeof d.note === 'string' && d.note) out.note = d.note;
+  if (num(d.s) != null) out.s = d.s;
   return out;
 }
 
@@ -122,7 +126,7 @@ export function normalizeData(input: any): Data {
     days[k] = cleanDay(src[k]);
   }
   const migratedConfig = migrateConfig(config);
-  if ((config.cv ?? 1) < p.configVersion) p.migrateDays?.(config.cv ?? 1, migratedConfig, days);
+  if ((config.cv ?? 1) < p.configVersion) p.migrateDays?.(config.cv ?? 1, migratedConfig, days, config);
   return { v: 1, config: migratedConfig, days };
 }
 
@@ -191,9 +195,11 @@ export function dayBonus(day: Day | undefined, c: Config): number {
 /**
  * Nota del día: 0–100 con los hábitos normales (los sin marcar cuentan 0, así crece a medida
  * que registras) más los puntos «plus» encima. Un día perfecto es 100; con plus puede pasar de 100.
+ * Las opciones con puntos negativos restan, pero la nota nunca baja de 0.
  */
 export function dayScore(day: Day | undefined, c: Config): number {
   if (!day) return 0;
+  if (day.s != null) return day.s;
   let sum = 0;
   let max = 0;
   for (const h of activeHabits(c)) {
@@ -203,7 +209,7 @@ export function dayScore(day: Day | undefined, c: Config): number {
     const e = day.h[h.id];
     if (e) sum += Math.min(e.p, m);
   }
-  return Math.round((max ? (sum / max) * 100 : 0) + dayBonus(day, c));
+  return Math.max(0, Math.round((max ? (sum / max) * 100 : 0) + dayBonus(day, c)));
 }
 
 /** Nota máxima posible (100 + todos los plus). */
@@ -212,6 +218,15 @@ export const maxScore = (c: Config) => 100 + activeHabits(c).filter((h) => h.bon
 export function filledCount(day: Day | undefined, c: Config): number {
   if (!day) return 0;
   return activeHabits(c).filter((h) => day.h[h.id]).length;
+}
+
+/** Puntos con signo: +4, 0, −20. */
+export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+/** Nivel de un objetivo semanal al elegir una opción; si empata a puntos con otra, solo vale esa. */
+export function goalLevel(h: Habit, optionId?: string): { minPts: number; opt?: string } {
+  const o = h.options.find((x) => x.id === optionId) ?? h.options.filter((x) => x.pts === maxPts(h)).pop() ?? h.options[0];
+  return h.options.some((x) => x.id !== o.id && x.pts === o.pts) ? { minPts: o.pts, opt: o.id } : { minPts: o.pts };
 }
 
 export function optionLabelForMin(h: Habit | undefined, minPts: number): string {

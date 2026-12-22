@@ -1,99 +1,143 @@
 // Perfil de «Hábitos Carol»: sus hábitos, secciones, niveles del jardín, ánimo de Jupi y Paquita y postales.
-import { Config, Option, AEROBIC_ID, dayScore, addDays, weekStart } from '../core/model';
+import { Config, Day, Habit, Option, WeeklyGoal, AEROBIC_ID, dayScore, entryPoints, addDays, weekStart, todayKey } from '../core/model';
 import { Achievement, count, maxRun, pts, eachDay, weeklyProgress } from '../core/stats';
 import type { AppProfile } from '../core/profile';
 
 export const GROUPS = [
+  { id: 'levantarse', label: 'Levantarse' },
   { id: 'cuerpo', label: 'Cuerpo' },
-  { id: 'calma', label: 'Calma y mente' },
-  { id: 'descanso', label: 'Descanso' },
-  { id: 'comida', label: 'Alimentación' },
-  { id: 'carino', label: 'Cariño' },
+  { id: 'calma', label: 'Calma' },
+  { id: 'mente', label: 'Mente' },
+  { id: 'cuidado', label: 'Cuidado personal' },
+  { id: 'casa', label: 'Casa y organización' },
+  { id: 'carino', label: 'Amorcitos' },
+  { id: 'tareas', label: 'Tareas obligatorias' },
 ];
 
 /** Color de cada sección: punto del título y fondo del icono. */
 export const GROUP_TONE: Record<string, { dot: string; tint: string }> = {
+  levantarse: { dot: '#F2C76B', tint: '#FDF3D9' },
   cuerpo: { dot: '#F3B47A', tint: '#FDEBDC' },
   calma: { dot: '#B8A4E0', tint: '#EEE8FA' },
-  descanso: { dot: '#8FB3D9', tint: '#E6F0FA' },
-  comida: { dot: '#9DCBB0', tint: '#E5F4EB' },
+  mente: { dot: '#8FB3D9', tint: '#E6F0FA' },
+  cuidado: { dot: '#E3A0CF', tint: '#FAE6F4' },
+  casa: { dot: '#9DCBB0', tint: '#E5F4EB' },
   carino: { dot: '#F4A3B5', tint: '#FBE3EA' },
+  tareas: { dot: '#C9A58F', tint: '#F5EAE3' },
 };
 
-const yesNo = (): Option[] => [
-  { id: 'no', label: 'No', pts: 1 },
-  { id: 'si', label: 'Sí', pts: 10 },
+const yesNo = (si: number): Option[] => [
+  { id: 'no', label: 'No', pts: 0 },
+  { id: 'si', label: 'Sí', pts: si },
 ];
+const habit = (id: string, group: string, label: string, options: Option[], hint?: string): Habit =>
+  ({ id, label, group, active: true, builtin: true, ...(hint ? { hint } : {}), options });
+
+// Hábitos, opciones y puntos tal como los pidió Carol (diciembre de 2026)
+const HABITS = (): Habit[] => [
+  habit('mad', 'levantarse', 'Levantarme temprano', [
+    { id: '730', label: '7:30 o antes', pts: 4 },
+    { id: '730-8', label: '7:30–8:00', pts: 2 },
+    { id: 'gt8', label: 'Más tarde', pts: 0 },
+  ]),
+  habit('ikigai', 'levantarse', 'Repasar Ikigai', yesNo(1)),
+
+  habit(AEROBIC_ID, 'cuerpo', 'Aeróbico', [
+    { id: 'no', label: 'Nada', pts: 0, v: 0 },
+    { id: 'lt20', label: '<20′', pts: 2, v: 15 },
+    { id: '20-40', label: '20–40′', pts: 6, v: 30 },
+    { id: 'gt40', label: '>40′', pts: 7, v: 45 },
+  ]),
+  habit('fue', 'cuerpo', 'Fuerza', [
+    { id: 'no', label: 'Nada', pts: 0 },
+    { id: 'lt20', label: '<20′', pts: 2 },
+    { id: '20-40', label: '20–40′', pts: 6 },
+    { id: 'gt40', label: '>40′', pts: 7 },
+  ]),
+  habit('extra', 'cuerpo', 'Ejercicio extra por la tarde', yesNo(7)),
+  // Id distinto del «agua» de antes (litros al día): no significan lo mismo
+  habit('vasos', 'cuerpo', 'Agua', [
+    { id: '2', label: '2 vasos', pts: 1 },
+    { id: 'gt2', label: 'Más de 2 vasos', pts: 2 },
+  ], 'Los vasos de la mañana'),
+  habit('hid', 'cuerpo', 'Hidratos', [
+    { id: 'nada', label: 'Nada', pts: 3 },
+    { id: 'poco', label: 'Poco', pts: 2 },
+    { id: 'moderado', label: 'Moder.', pts: 1 },
+    { id: 'mucho', label: 'Mucho', pts: 0 },
+  ]),
+
+  habit('humor', 'calma', 'Humor', yesNo(1)),
+  habit('relax', 'calma', 'Relajación', yesNo(3)),
+  habit('resp', 'calma', 'Respiración', yesNo(3)),
+  habit('lec', 'calma', 'Lectura', yesNo(3)),
+  habit('movil', 'calma', 'Móvil', [
+    { id: 'lt1', label: '<1 h', pts: 7 },
+    { id: '1-2', label: '1–2 h', pts: 5 },
+    { id: '2-3', label: '2–3 h', pts: 0 },
+    { id: 'gt3', label: '>3 h', pts: 0 },
+  ], 'Cuanto menos, mejor'),
+  habit('compras', 'calma', 'No comprar nada en internet', [
+    { id: 'no', label: 'No he comprado', pts: 3 },
+    { id: 'si', label: 'He comprado', pts: 0 },
+  ]),
+
+  habit('estudio', 'mente', 'Estudiar o aprender algo nuevo', yesNo(3), 'Ortografía, historia, geografía…'),
+  habit('tv', 'mente', 'TV, uno al día', [
+    { id: 'yt', label: 'YouTube', pts: 3 },
+    { id: 'serie', label: 'Serie', pts: 2 },
+    { id: 'peli', label: 'Película', pts: 0 },
+  ], 'YouTube educativo, máx. 30 min · Serie, máx. 1 h · Película, máx. 2 h'),
+
+  habit('unas', 'cuidado', 'Uñas', yesNo(2)),
+  habit('pelo', 'cuidado', 'Cuidado del pelo', yesNo(2)),
+  habit('maq', 'cuidado', 'Maquillaje y limpieza', yesNo(1)),
+
+  habit('casa', 'casa', 'Casa o varios', yesNo(2)),
+  habit('org', 'casa', 'Organización', yesNo(2), 'Cuentas, actividad personal o del hogar'),
+
+  habit('jupi', 'carino', 'Pasear, peinar o jugar con Jupi', yesNo(4)),
+  habit('papas', 'carino', 'Hablar con mis papás', yesNo(4)),
+  habit('papa', 'carino', 'Mimar a Papá', yesNo(5)),
+
+  habit('remedios', 'tareas', 'Los remedios', yesNo(0)),
+  habit('dientes', 'tareas', 'Dientes de Jupi', yesNo(5)),
+  habit('planos', 'tareas', 'Hacer planos', yesNo(1)),
+  habit('conc', 'tareas', 'Concentración', yesNo(1)),
+  habit('paz', 'tareas', 'No tener problemas con nadie', [
+    { id: 'no', label: 'Sin problemas', pts: 1 },
+    { id: 'si', label: 'He tenido', pts: -20 },
+  ]),
+  habit('hablar', 'tareas', 'No hablar mal de nadie, ni criticar, ni juzgar', [
+    { id: 'no', label: 'No lo he hecho', pts: 1 },
+    { id: 'si', label: 'Lo he hecho', pts: -2 },
+  ]),
+  habit('aco', 'tareas', 'Acostarme temprano', [
+    { id: 'lt22', label: '<22:00', pts: 10 },
+    { id: '2230', label: '22:30', pts: 8 },
+    { id: '23', label: '23:00', pts: 6 },
+    { id: '2330', label: '23:30', pts: 4 },
+    { id: '00', label: '00:00', pts: 0 },
+  ], 'Lo ideal: a las 22:30'),
+];
+
+/** Metas semanales: hábito, puntos mínimos para que el día cuente y días por semana. */
+const GOALS = (): WeeklyGoal[] => ([
+  ['mad', 2, 5], ['ikigai', 1, 3],
+  [AEROBIC_ID, 2, 3], ['fue', 2, 3], ['extra', 7, 1], ['vasos', 1, 3],
+  ['humor', 1, 3], ['relax', 3, 3], ['resp', 3, 3], ['lec', 3, 3], ['compras', 3, 3],
+  ['estudio', 3, 3], ['tv', 2, 2],
+  ['unas', 2, 2], ['pelo', 2, 3], ['maq', 1, 3],
+  ['casa', 2, 3], ['org', 2, 1],
+  ['jupi', 4, 5], ['papas', 4, 5], ['papa', 5, 7],
+  ['remedios', 0, 7, 'si'], ['dientes', 5, 7], ['planos', 1, 4], ['conc', 1, 3],
+] as [string, number, number, string?][]).map(([id, minPts, times, opt]) => ({ id: `wg-${id}`, habit: id, minPts, times, ...(opt ? { opt } : {}) }));
 
 export function defaultConfig(): Config {
   return {
-    habits: [
-      { id: AEROBIC_ID, label: 'Aeróbico', group: 'cuerpo', active: true, builtin: true, options: [
-        { id: 'no', label: 'No', pts: 1, v: 0 },
-        { id: 'lt20', label: '<20′', pts: 5, v: 15 },
-        { id: '20-40', label: '20–40′', pts: 8, v: 30 },
-        { id: 'gt40', label: '>40′', pts: 10, v: 45 },
-      ] },
-      { id: 'fue', label: 'Fuerza', group: 'cuerpo', active: true, builtin: true, options: yesNo() },
-      { id: 'relax', label: 'Relajación', group: 'calma', active: true, builtin: true, options: [
-        { id: 'nada', label: 'Nada', pts: 1 },
-        { id: 'lt10', label: '<10′', pts: 5 },
-        { id: '10-20', label: '10–20′', pts: 8 },
-        { id: 'gt20', label: '>20′', pts: 10 },
-      ] },
-      { id: 'lec', label: 'Lectura', group: 'calma', active: true, builtin: true, options: [
-        { id: 'nada', label: 'Nada', pts: 1 },
-        { id: 'lt15', label: '<15′', pts: 5 },
-        { id: '15-30', label: '15–30′', pts: 8 },
-        { id: 'gt30', label: '>30′', pts: 10 },
-      ] },
-      { id: 'movil', label: 'Móvil', group: 'calma', active: true, builtin: true, hint: 'Cuanto menos, mejor', options: [
-        { id: 'lt1', label: '<1 h', pts: 10 },
-        { id: '1-15', label: '1–1,5 h', pts: 6 },
-        { id: '15-2', label: '1,5–2 h', pts: 3 },
-        { id: 'gt2', label: '>2 h', pts: 1 },
-      ] },
-      { id: 'aco', label: 'Acostarse temprano', group: 'descanso', active: true, builtin: true, hint: 'La hora a la que te acuestas esa noche', options: [
-        { id: 'lt22', label: '<22 h', pts: 10 },
-        { id: '22-23', label: '22–23 h', pts: 7 },
-        { id: '23-24', label: '23–00 h', pts: 4 },
-        { id: 'gt24', label: '>00 h', pts: 1 },
-      ] },
-      { id: 'agua', label: 'Agua', group: 'comida', active: true, builtin: true, options: [
-        { id: 'lt1', label: '<1 l', pts: 2 },
-        { id: '1-15', label: '1–1,5 l', pts: 5 },
-        { id: '15-2', label: '1,5–2 l', pts: 8 },
-        { id: 'gt2', label: '>2 l', pts: 10 },
-      ] },
-      { id: 'hid', label: 'Hidratos', group: 'comida', active: true, builtin: true, options: [
-        { id: 'nada', label: 'Nada', pts: 10 },
-        { id: 'poco', label: 'Poco', pts: 7 },
-        { id: 'moderado', label: 'Moder.', pts: 4 },
-        { id: 'mucho', label: 'Mucho', pts: 1 },
-      ] },
-      { id: 'jupi', label: 'Paseo con Jupi', group: 'carino', active: true, builtin: true, options: [
-        { id: 'no', label: 'No', pts: 1 },
-        { id: 'lt30', label: '<30′', pts: 5 },
-        { id: '30-60', label: '30–60′', pts: 8 },
-        { id: 'gt60', label: '>1 h', pts: 10 },
-      ] },
-      { id: 'papas', label: 'Hablar con papás', group: 'carino', active: true, builtin: true, options: [
-        { id: 'si', label: 'Sí', pts: 10 },
-        { id: 'no', label: 'No', pts: 1 },
-      ] },
-      { id: 'papa', label: 'Mimar a Papá', group: 'carino', active: true, builtin: true, options: [
-        { id: 'si', label: 'Sí', pts: 10 },
-        { id: 'no', label: 'No', pts: 1 },
-      ] },
-    ],
+    habits: HABITS(),
     activities: [],
-    weeklyGoals: [
-      { id: 'wg-jupi', habit: 'jupi', minPts: 8, times: 5 },
-      { id: 'wg-aer', habit: AEROBIC_ID, minPts: 5, times: 3 },
-      { id: 'wg-fue', habit: 'fue', minPts: 10, times: 2 },
-      { id: 'wg-lec', habit: 'lec', minPts: 8, times: 4 },
-      { id: 'wg-papas', habit: 'papas', minPts: 10, times: 3 },
-    ],
+    weeklyGoals: GOALS(),
     name: 'Carol',
     threshold: 60,
     cv: CONFIG_VERSION,
@@ -101,27 +145,43 @@ export function defaultConfig(): Config {
   };
 }
 
-export const CONFIG_VERSION = 2;
+export const CONFIG_VERSION = 3;
 
-/** Pone al día la configuración guardada sin tocar lo que Carol haya cambiado a mano. */
+/** v3: la lista definitiva de Carol sustituye a la de prueba. Se conservan los hábitos añadidos a mano, el nombre y la nota mínima. */
 function migrateConfig(c: Config): Config {
   if ((c.cv ?? 1) >= CONFIG_VERSION) return c;
-  const def = defaultConfig().habits;
-  let habits = [...c.habits];
-  // v2: el paseo con Jupi pasa a «Cariño» y llega «Mimar a Papá»
-  if ((c.cv ?? 1) < 2) {
-    const j = habits.findIndex((h) => h.id === 'jupi' && h.builtin && h.group === 'cuerpo');
-    if (j >= 0) {
-      const [jupi] = habits.splice(j, 1);
-      const at = habits.findIndex((h) => h.group === 'carino');
-      habits.splice(at < 0 ? habits.length : at, 0, { ...jupi, group: 'carino' });
-    }
-    if (!habits.some((h) => h.id === 'papa')) {
-      const after = habits.findIndex((h) => h.id === 'papas');
-      habits = [...habits.slice(0, after < 0 ? habits.length : after + 1), def.find((h) => h.id === 'papa')!, ...habits.slice(after < 0 ? habits.length : after + 1)];
+  const own = c.habits.filter((h) => !h.builtin);
+  return {
+    ...c,
+    habits: [...HABITS(), ...own],
+    weeklyGoals: [...GOALS(), ...c.weeklyGoals.filter((g) => own.some((h) => h.id === g.habit))],
+    cv: CONFIG_VERSION,
+  };
+}
+
+/** Opción de la lista de prueba → opción equivalente de la definitiva (las que no salen aquí no cambian). */
+const OLD_OPTIONS: Record<string, Record<string, string>> = {
+  fue: { si: '20-40' },
+  relax: { nada: 'no', lt10: 'si', '10-20': 'si', gt20: 'si' },
+  lec: { nada: 'no', lt15: 'si', '15-30': 'si', gt30: 'si' },
+  movil: { '1-15': '1-2', '15-2': '1-2', gt2: '2-3' },
+  aco: { '22-23': '2230', '23-24': '2330', gt24: '00' },
+  jupi: { lt30: 'si', '30-60': 'si', gt60: 'si' },
+};
+
+/** Los días ya pasados conservan la nota que tuvieron; lo marcado se lleva a las opciones nuevas. */
+function migrateDays(fromCv: number, config: Config, days: Record<string, Day>, before: Config) {
+  if (fromCv >= 3) return;
+  const today = todayKey();
+  for (const [k, d] of Object.entries(days)) {
+    if (k < today && d.s == null && Object.keys(d.h).length) d.s = dayScore(d, before);
+    for (const h of config.habits) {
+      const e = d.h[h.id];
+      if (!e || !h.builtin) continue;
+      const o = OLD_OPTIONS[h.id]?.[e.o] ?? e.o;
+      d.h[h.id] = { ...e, o, p: entryPoints(h, { ...e, o }) };
     }
   }
-  return { ...c, habits, cv: CONFIG_VERSION };
 }
 
 // ---------- Niveles: un jardín que crece con las huellitas acumuladas ----------
@@ -130,7 +190,8 @@ export const levelName = (level: number) => LEVELS[Math.min(level, LEVELS.length
 
 // ---------- Ánimo del día: cómo están Jupi y Paquita según la nota ----------
 export type Mood = { text: string; jupiSleepy: boolean; paquitaSleepy: boolean };
-export function moodFor(score: number, isToday: boolean): Mood {
+export function moodFor(score: number, isToday: boolean, filled = 0): Mood {
+  if (score <= 0 && filled) return { text: isToday ? 'Hay ratos difíciles. Jupi y Paquita se acurrucan contigo: el siguiente pasito suma.' : 'Fue un día difícil. Jupi y Paquita se acurrucaron contigo.', jupiSleepy: true, paquitaSleepy: true };
   if (score <= 0) return { text: isToday ? 'Jupi y Paquita siguen dormiditos. ¡Despiértalos con tu primer hábito!' : 'Este día aún no tiene nada marcado.', jupiSleepy: true, paquitaSleepy: true };
   if (score < 40) return { text: 'Buen comienzo: Jupi ya ha abierto un ojito.', jupiSleepy: false, paquitaSleepy: true };
   if (score < 70) return { text: 'Jupi mueve la colita: vas por muy buen camino.', jupiSleepy: false, paquitaSleepy: true };
@@ -151,17 +212,24 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'abrazo', title: 'Día de abrazo', desc: 'Un día con 90 o más', target: 1, value: (c) => count(c, (d) => score(c, d) >= 90) },
   { id: 'abrazo10', title: 'Diez abrazos', desc: '10 días con 90 o más', target: 10, value: (c) => count(c, (d) => score(c, d) >= 90) },
   { id: 'perfect', title: 'Día perfecto', desc: 'Un día con 100 huellitas', target: 1, value: (c) => count(c, (d) => score(c, d) >= 100) },
-  { id: 'jupi', title: 'Paseítos con Jupi', desc: '30 paseos de 30 minutos o más', target: 30, value: (c) => count(c, (d) => pts(d, 'jupi') >= 8) },
-  { id: 'jupi7', title: 'Jupi feliz', desc: '7 días seguidos sacando a Jupi', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'jupi') >= 5) },
-  { id: 'agua', title: 'Bien hidratada', desc: '7 días seguidos bebiendo 1,5 l o más', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'agua') >= 8) },
-  { id: 'lectora', title: 'Ratón de biblioteca', desc: '30 días leyendo 15 minutos o más', target: 30, value: (c) => count(c, (d) => pts(d, 'lec') >= 8) },
-  { id: 'calma', title: 'Calma de gata', desc: '20 días relajándote 10 minutos o más', target: 20, value: (c) => count(c, (d) => pts(d, 'relax') >= 8) },
-  { id: 'movil', title: 'Desconectada', desc: '7 días seguidos con menos de 1,5 h de móvil', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'movil') >= 6) },
-  { id: 'cama', title: 'Dulces sueños', desc: '7 noches seguidas acostándote antes de las 23 h', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'aco') >= 7) },
-  { id: 'papas', title: 'Cerca de papá y mamá', desc: '20 días hablando con tus padres', target: 20, value: (c) => count(c, (d) => pts(d, 'papas') >= 10) },
-  { id: 'papa', title: 'Mimos para Papá', desc: '20 días mimando a Papá', target: 20, value: (c) => count(c, (d) => pts(d, 'papa') >= 10) },
-  { id: 'fuerza', title: 'Fuerte y feliz', desc: '30 sesiones de fuerza', target: 30, value: (c) => count(c, (d) => pts(d, 'fue') >= 10) },
+  { id: 'jupi', title: 'Ratitos con Jupi', desc: '30 días paseando, peinando o jugando con Jupi', target: 30, value: (c) => count(c, (d) => pts(d, 'jupi') >= 4) },
+  { id: 'jupi7', title: 'Jupi feliz', desc: '7 días seguidos dedicándole un rato a Jupi', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'jupi') >= 4) },
+  { id: 'dientes', title: 'Sonrisa de Jupi', desc: '30 días cuidando los dientes de Jupi', target: 30, value: (c) => count(c, (d) => pts(d, 'dientes') >= 5) },
+  { id: 'agua', title: 'Bien hidratada', desc: '7 días seguidos con tus vasos de agua de la mañana', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'vasos') >= 1) },
+  { id: 'lectora', title: 'Ratón de biblioteca', desc: '30 días de lectura', target: 30, value: (c) => count(c, (d) => pts(d, 'lec') >= 3) },
+  { id: 'calma', title: 'Calma de gata', desc: '20 días de relajación', target: 20, value: (c) => count(c, (d) => pts(d, 'relax') >= 3) },
+  { id: 'movil', title: 'Desconectada', desc: '7 días seguidos con menos de 2 h de móvil', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'movil') >= 5) },
+  { id: 'cama', title: 'Dulces sueños', desc: '7 noches seguidas acostándote a las 22:30 o antes', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'aco') >= 8) },
+  { id: 'madruga', title: 'Buenos días, sol', desc: '20 días en pie a las 8:00 o antes', target: 20, value: (c) => count(c, (d) => pts(d, 'mad') >= 2) },
+  { id: 'papas', title: 'Cerca de papá y mamá', desc: '20 días hablando con tus padres', target: 20, value: (c) => count(c, (d) => pts(d, 'papas') >= 4) },
+  { id: 'papa', title: 'Mimos para Papá', desc: '20 días mimando a Papá', target: 20, value: (c) => count(c, (d) => pts(d, 'papa') >= 5) },
+  { id: 'fuerza', title: 'Fuerte y feliz', desc: '30 sesiones de fuerza', target: 30, value: (c) => count(c, (d) => pts(d, 'fue') >= 2) },
   { id: 'cardio', title: 'Corazón contento', desc: '1.000 minutos de aeróbico', target: 1000, value: (c) => { let m = 0; eachDay(c, (d) => { m += d?.h[AEROBIC_ID]?.v ?? 0; }); return m; } },
+  { id: 'semana10', title: 'Semana florida', desc: 'Cumple 10 objetivos en una misma semana', target: 10, value: (c) => {
+    let n = 0;
+    if (c.first) for (let w = weekStart(c.first); w <= c.today; w = addDays(w, 7)) n = Math.max(n, weeklyProgress(c.data, w).filter((p) => p.met).length);
+    return n;
+  } },
   { id: 'semana', title: 'Semana redonda', desc: 'Cumple todos los objetivos de una semana', target: 1, value: (c) => {
     if (!c.first || !c.data.config.weeklyGoals.length) return 0;
     let n = 0;
@@ -182,9 +250,13 @@ export const carol: AppProfile = {
   defaultFile: 'habitos.json',
   namePlaceholder: 'Por ejemplo, Carol',
   groups: GROUPS,
+  goalSuffix: ' o mejor',
+  ptsRange: [-20, 10],
+  newHabitPts: [0, 3],
   fallbackGroup: 'calma',
   defaultConfig,
   configVersion: CONFIG_VERSION,
   migrateConfig,
+  migrateDays,
   achievements: ACHIEVEMENTS,
 };

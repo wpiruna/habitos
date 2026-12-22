@@ -1,6 +1,6 @@
 // Rachas, experiencia, objetivos semanales y logros.
 import {
-  Data, Day, Config, Habit, dayScore, addDays, weekStart, todayKey, optionLabelForMin, rangeKeys, diffDays,
+  Data, Day, Config, Habit, WeeklyGoal, isPicked, dayScore, addDays, weekStart, todayKey, optionLabelForMin, rangeKeys, diffDays,
 } from './model';
 import { profile } from './profile';
 
@@ -62,10 +62,19 @@ export function levelInfo(xp: number) {
   return { level, xp, base, next, pct: (xp - base) / (next - base) };
 }
 
-export function goalLabel(habit: Habit, minPts: number) {
+/** ¿Cumple este día el objetivo? */
+export function goalHit(habit: Habit | undefined, g: WeeklyGoal, d: Day | undefined) {
+  const e = d?.h[g.habit];
+  if (!e) return false;
+  return g.opt && habit ? isPicked(habit, e, g.opt) : e.p >= g.minPts;
+}
+
+export function goalLabel(habit: Habit, minPts: number, opt?: string) {
   const name = habit.label.replace(/\s*\(.*\)/, '');
+  const only = opt && habit.options.find((o) => o.id === opt);
+  if (only) return `${name}: ${only.label}`;
   const top = Math.max(...habit.options.map((o) => o.pts));
-  return `${name}: ${optionLabelForMin(habit, minPts)}${minPts < top ? ' o más' : ''}`;
+  return `${name}: ${optionLabelForMin(habit, minPts)}${minPts < top ? profile().goalSuffix ?? ' o más' : ''}`;
 }
 
 export function weeklyProgress(data: Data, anyDayInWeek: string) {
@@ -73,11 +82,11 @@ export function weeklyProgress(data: Data, anyDayInWeek: string) {
   const keys = rangeKeys(addDays(start, 6), 7);
   return data.config.weeklyGoals.map((g) => {
     const habit = data.config.habits.find((h) => h.id === g.habit);
-    const count = keys.filter((k) => (data.days[k]?.h[g.habit]?.p ?? -1) >= g.minPts).length;
+    const count = keys.filter((k) => goalHit(habit, g, data.days[k])).length;
     return {
       goal: g,
       habit,
-      label: habit ? goalLabel(habit, g.minPts) : '(hábito eliminado)',
+      label: habit ? goalLabel(habit, g.minPts, g.opt) : '(hábito eliminado)',
       count,
       times: g.times,
       met: count >= g.times,

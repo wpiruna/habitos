@@ -15,6 +15,7 @@ export function Achievements({ goSettings }: { goSettings: () => void }) {
   const weekly = weeklyProgress(data, today);
   const ach = achievements(data, today);
   const doneCount = ach.filter((a) => a.done).length;
+  const metCount = weekly.filter((w) => w.met).length;
   const ws = weekStart(today);
 
   return (
@@ -51,9 +52,10 @@ export function Achievements({ goSettings }: { goSettings: () => void }) {
 
       <section class="card">
         <div class="card-head"><h2 class="h2">Objetivos de la semana</h2><span class="sub">{shortDate(ws)} – {shortDate(addDays(ws, 6))}</span></div>
+        {weekly.length ? <p class="hint">Llevas <b>{metCount}</b> de {weekly.length} cumplidos.</p> : null}
         {weekly.length ? weekly.map((w) => (
           <div class="goalrow" key={w.goal.id}>
-            <div class="row"><span>{w.met ? <><HeartIcon size={14} /> </> : null}{w.label}</span><b>{w.count}/{w.times}</b></div>
+            <div class="row"><span>{w.met ? <><HeartIcon size={14} /> </> : null}{w.habit && w.habit.options.length === 2 ? w.habit.label : w.label}</span><b>{w.count}/{w.times}</b></div>
             <div class="track"><div class={w.met ? 'met' : ''} style={{ width: `${Math.min(100, (w.count / w.times) * 100)}%` }} /></div>
           </div>
         )) : <p class="hint">Puedes añadir objetivos semanales en Ajustes.</p>}

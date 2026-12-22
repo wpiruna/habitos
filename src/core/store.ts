@@ -108,6 +108,8 @@ export function updateDay(key: string, fn: (d: Day) => void) {
   const prev = data.days[key] ?? { h: {}, u: 0 };
   const copy: Day = JSON.parse(JSON.stringify(prev));
   fn(copy);
+  // Al cambiar lo marcado, el día se puntúa ya con el baremo actual
+  if (copy.s != null && JSON.stringify(copy.h) !== JSON.stringify(prev.h)) delete copy.s;
   copy.u = Date.now();
   setData({ ...data, days: { ...data.days, [key]: copy } }, { local: true });
 }

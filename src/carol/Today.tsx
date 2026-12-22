@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   activeHabits, dayScore, filledCount, todayKey, addDays, dateOf, longDate, DAY_LETTERS, Habit, Option,
-  isPicked, toggleOption, linkedEntries, dayBonus, maxScore,
+  isPicked, toggleOption, maxPts, signed, linkedEntries, dayBonus, maxScore,
 } from '../core/model';
 import { useData, updateDay, resetDay, restoreDay, dayGen } from '../core/store';
-import { streaks, isDone, totalXP, levelInfo } from '../core/stats';
+import { streaks, isDone, totalXP, levelInfo, weeklyProgress } from '../core/stats';
 import { syncNow, getSettings } from '../core/sync';
 import { SyncDot, SyncAlert, toast, ask, useSaveRequest } from '../core/ui';
 import { GROUPS, GROUP_TONE, moodFor, levelName } from './profile';
@@ -51,8 +51,10 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   const filled = filledCount(day, c);
   const st = streaks(data, today);
   const lv = levelInfo(totalXP(data));
-  const mood = moodFor(score, isToday);
+  const mood = moodFor(score, isToday, filled);
   const bonus = dayBonus(day, c);
+  // Metas de la semana del día que estás viendo, junto a su hábito
+  const weekly = new Map(weeklyProgress(data, dateKey).map((w) => [w.goal.habit, w]));
   const [celebrate, setCelebrate] = useState(false);
   const [resetGen, setResetGen] = useState(0);
   const [showWelcome, setShowWelcome] = useState(() => !localStorage.getItem(WELCOME_KEY) && !Object.keys(data.days).length);
@@ -177,29 +179,35 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
         const hs = habits.filter((h) => h.group === g.id);
         if (!hs.length) return null;
         const tone = GROUP_TONE[g.id] ?? GROUP_TONE.calma;
+        const got = hs.reduce((s, h) => s + (day?.h[h.id] ? Math.min(day.h[h.id].p, maxPts(h)) : 0), 0);
+        const top = hs.reduce((s, h) => s + (h.bonus ? 0 : maxPts(h)), 0);
         return (
           <section key={g.id} class="group">
-            <h2 class="sect"><span class="gdot" style={{ background: tone.dot }} />{g.label}</h2>
+            <h2 class="sect"><span class="gdot" style={{ background: tone.dot }} />{g.label}<span class="gpts"><b>{got < 0 ? signed(got) : got}</b> de {top}</span></h2>
             {hs.map((h) => {
               const e = day?.h[h.id];
+              const w = weekly.get(h.id);
+              // Los de Sí/No van en una sola línea: la lista es larga
+              const mini = h.options.length === 2 && h.options.every((o) => o.label.length <= 3);
               return (
-                <div class={`hcard ${e ? 'on' : ''}`} key={h.id} id={`card-${h.id}`}>
+                <div class={`hcard ${e ? 'on' : ''} ${mini ? 'mini' : ''}`} key={h.id} id={`card-${h.id}`}>
                   <div class="hhead">
                     <span class="hicon" style={{ background: tone.tint }}><StrokeIcon d={habitIcon(h.id)} /></span>
                     <span class="htxt">
                       <b>{h.label}{h.bonus ? <span class="plus">plus</span> : null}</b>
                       {h.hint ? <small>{h.hint}</small> : null}
+                      {w ? <small class={`wk ${w.met ? 'met' : ''}`}>{w.met ? <HeartIcon size={11} /> : null}{w.count} de {w.times}<span class="wkw"> esta semana</span></small> : null}
                     </span>
-                    <span class={`ring ${e ? 'on' : ''}`} aria-hidden="true">
+                    {mini ? null : <span class={`ring ${e ? 'on' : ''}`} aria-hidden="true">
                       {e ? <svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg> : null}
-                    </span>
+                    </span>}
                   </div>
                   <div class="opts" role="group" aria-label={h.label} style={{ gridTemplateColumns: `repeat(${Math.min(h.options.length, 5)}, minmax(0, 1fr))` }}>
                     {h.options.map((o) => {
                       const on = isPicked(h, e, o.id);
                       return (
                         <button key={o.id} class={`opt ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => pick(h, o)}>
-                          <b>{o.label}</b><small>+{o.pts}</small>
+                          <b>{o.label}</b><small>{signed(o.pts)}</small>
                         </button>
                       );
                     })}
