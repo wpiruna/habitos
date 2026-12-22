@@ -51,8 +51,8 @@ const HABITS = (): Habit[] => [
   habit('fue', 'cuerpo', 'Fuerza', [
     { id: 'no', label: 'Nada', pts: 0 },
     { id: 'lt20', label: '<20′', pts: 2 },
-    { id: '20-40', label: '20–40′', pts: 6 },
-    { id: 'gt40', label: '>40′', pts: 7 },
+    { id: '20-30', label: '20–30′', pts: 6 },
+    { id: 'gt30', label: '>30′', pts: 7 },
   ]),
   habit('extra', 'cuerpo', 'Ejercicio extra por la tarde', yesNo(7)),
   // Id distinto del «agua» de antes (litros al día): no significan lo mismo
@@ -83,11 +83,11 @@ const HABITS = (): Habit[] => [
   ]),
 
   habit('estudio', 'mente', 'Estudiar o aprender algo nuevo', yesNo(3), 'Ortografía, historia, geografía…'),
-  habit('tv', 'mente', 'TV, uno al día', [
+  { ...habit('tv', 'mente', 'TV, uno al día', [
     { id: 'yt', label: 'YouTube', pts: 3 },
     { id: 'serie', label: 'Serie', pts: 2 },
     { id: 'peli', label: 'Película', pts: 0 },
-  ], 'YouTube educativo, máx. 30 min · Serie, máx. 1 h · Película, máx. 2 h'),
+  ], 'Puedes marcar varias: YouTube educativo (máx. 30 min), serie (máx. 1 h), película (máx. 2 h)'), multi: true },
 
   habit('unas', 'cuidado', 'Uñas', yesNo(2)),
   habit('pelo', 'cuidado', 'Cuidado del pelo', yesNo(2)),
@@ -106,19 +106,19 @@ const HABITS = (): Habit[] => [
   habit('conc', 'tareas', 'Concentración', yesNo(1)),
   habit('paz', 'tareas', 'No tener problemas con nadie', [
     { id: 'no', label: 'Sin problemas', pts: 1 },
-    { id: 'si', label: 'He tenido', pts: -20 },
+    { id: 'si', label: 'He tenido', pts: -10 },
   ]),
   habit('hablar', 'tareas', 'No hablar mal de nadie, ni criticar, ni juzgar', [
     { id: 'no', label: 'No lo he hecho', pts: 1 },
     { id: 'si', label: 'Lo he hecho', pts: -2 },
   ]),
   habit('aco', 'tareas', 'Acostarme temprano', [
-    { id: 'lt22', label: '<22:00', pts: 10 },
-    { id: '2230', label: '22:30', pts: 8 },
-    { id: '23', label: '23:00', pts: 6 },
-    { id: '2330', label: '23:30', pts: 4 },
-    { id: '00', label: '00:00', pts: 0 },
-  ], 'Lo ideal: a las 22:30'),
+    { id: 'lt22', label: '22:00 o antes', pts: 10 },
+    { id: '2230', label: '22:00–22:30', pts: 8 },
+    { id: '23', label: '22:30–23:00', pts: 6 },
+    { id: '2330', label: '23:00–23:30', pts: 4 },
+    { id: '00', label: 'Más tarde', pts: 0 },
+  ], 'Lo ideal: entre las 22:00 y las 22:30'),
 ];
 
 /** Metas semanales: hábito, puntos mínimos para que el día cuente y días por semana. */
@@ -133,21 +133,31 @@ const GOALS = (): WeeklyGoal[] => ([
   ['remedios', 0, 7, 'si'], ['dientes', 5, 7], ['planos', 1, 4], ['conc', 1, 3],
 ] as [string, number, number, string?][]).map(([id, minPts, times, opt]) => ({ id: `wg-${id}`, habit: id, minPts, times, ...(opt ? { opt } : {}) }));
 
+// ---------- Niveles del día, según las huellitas (los eligió Carol) ----------
+export const GOOD_DAY = 60;
+export const DAY_LEVELS = [
+  { id: 'mejorar', from: 0, label: 'A mejorar', range: 'menos de 50', color: '#FBE3EA' },
+  { id: 'regular', from: 50, label: 'Regular', range: '50–59', color: '#F7C1CE' },
+  { id: 'bueno', from: GOOD_DAY, label: 'Día bueno', range: '60–74', color: '#EE8FA6' },
+  { id: 'excelente', from: 75, label: 'Excelente', range: '75 o más', color: '#D9667F' },
+];
+export const dayLevel = (score: number) => [...DAY_LEVELS].reverse().find((l) => score >= l.from) ?? DAY_LEVELS[0];
+
 export function defaultConfig(): Config {
   return {
     habits: HABITS(),
     activities: [],
     weeklyGoals: GOALS(),
     name: 'Carol',
-    threshold: 60,
+    threshold: GOOD_DAY,
     cv: CONFIG_VERSION,
     u: 0,
   };
 }
 
-export const CONFIG_VERSION = 3;
+export const CONFIG_VERSION = 4;
 
-/** v3: la lista definitiva de Carol sustituye a la de prueba. Se conservan los hábitos añadidos a mano, el nombre y la nota mínima. */
+/** v3 y v4: la lista de Carol sustituye a la anterior y el mínimo de un día bueno es 60. Se conservan los hábitos añadidos a mano y el nombre. */
 function migrateConfig(c: Config): Config {
   if ((c.cv ?? 1) >= CONFIG_VERSION) return c;
   const own = c.habits.filter((h) => !h.builtin);
@@ -155,13 +165,14 @@ function migrateConfig(c: Config): Config {
     ...c,
     habits: [...HABITS(), ...own],
     weeklyGoals: [...GOALS(), ...c.weeklyGoals.filter((g) => own.some((h) => h.id === g.habit))],
+    threshold: GOOD_DAY,
     cv: CONFIG_VERSION,
   };
 }
 
-/** Opción de la lista de prueba → opción equivalente de la definitiva (las que no salen aquí no cambian). */
+/** Opción de las listas anteriores → opción equivalente de la actual (las que no salen aquí no cambian). */
 const OLD_OPTIONS: Record<string, Record<string, string>> = {
-  fue: { si: '20-40' },
+  fue: { si: '20-30', '20-40': '20-30', gt40: 'gt30' },
   relax: { nada: 'no', lt10: 'si', '10-20': 'si', gt20: 'si' },
   lec: { nada: 'no', lt15: 'si', '15-30': 'si', gt30: 'si' },
   movil: { '1-15': '1-2', '15-2': '1-2', gt2: '2-3' },
@@ -171,7 +182,7 @@ const OLD_OPTIONS: Record<string, Record<string, string>> = {
 
 /** Los días ya pasados conservan la nota que tuvieron; lo marcado se lleva a las opciones nuevas. */
 function migrateDays(fromCv: number, config: Config, days: Record<string, Day>, before: Config) {
-  if (fromCv >= 3) return;
+  if (fromCv >= 4) return;
   const today = todayKey();
   for (const [k, d] of Object.entries(days)) {
     if (k < today && d.s == null && Object.keys(d.h).length) d.s = dayScore(d, before);
@@ -193,10 +204,10 @@ export type Mood = { text: string; jupiSleepy: boolean; paquitaSleepy: boolean }
 export function moodFor(score: number, isToday: boolean, filled = 0): Mood {
   if (score <= 0 && filled) return { text: isToday ? 'Hay ratos difíciles. Jupi y Paquita se acurrucan contigo: el siguiente pasito suma.' : 'Fue un día difícil. Jupi y Paquita se acurrucaron contigo.', jupiSleepy: true, paquitaSleepy: true };
   if (score <= 0) return { text: isToday ? 'Jupi y Paquita siguen dormiditos. ¡Despiértalos con tu primer hábito!' : 'Este día aún no tiene nada marcado.', jupiSleepy: true, paquitaSleepy: true };
-  if (score < 40) return { text: 'Buen comienzo: Jupi ya ha abierto un ojito.', jupiSleepy: false, paquitaSleepy: true };
-  if (score < 70) return { text: 'Jupi mueve la colita: vas por muy buen camino.', jupiSleepy: false, paquitaSleepy: true };
-  if (score < 90) return { text: '¡Jupi da saltitos y Paquita ronronea! Qué día tan bonito.', jupiSleepy: false, paquitaSleepy: false };
-  if (score < 100) return { text: 'Día de abrazo: Jupi y Paquita están orgullosísimos de ti.', jupiSleepy: false, paquitaSleepy: false };
+  if (score < 50) return { text: isToday ? 'Buen comienzo: Jupi ya ha abierto un ojito.' : 'Un día tranquilito. Jupi y Paquita te quieren igual.', jupiSleepy: false, paquitaSleepy: true };
+  if (score < GOOD_DAY) return { text: isToday ? 'Jupi mueve la colita: ¡ya casi es un día bueno!' : 'Jupi mueve la colita: te quedaste muy cerquita.', jupiSleepy: false, paquitaSleepy: true };
+  if (score < 75) return { text: '¡Día bueno! Jupi da saltitos y Paquita ronronea.', jupiSleepy: false, paquitaSleepy: false };
+  if (score < 100) return { text: '¡Día excelente! Jupi y Paquita están orgullosísimos de ti.', jupiSleepy: false, paquitaSleepy: false };
   return { text: '¡Día perfecto! Jupi y Paquita te dan un abrazo enorme.', jupiSleepy: false, paquitaSleepy: false };
 }
 

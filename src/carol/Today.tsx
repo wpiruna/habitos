@@ -7,7 +7,7 @@ import { useData, updateDay, resetDay, restoreDay, dayGen } from '../core/store'
 import { streaks, isDone, totalXP, levelInfo, weeklyProgress } from '../core/stats';
 import { syncNow, getSettings } from '../core/sync';
 import { SyncDot, SyncAlert, toast, ask, useSaveRequest } from '../core/ui';
-import { GROUPS, GROUP_TONE, moodFor, levelName } from './profile';
+import { GROUPS, GROUP_TONE, moodFor, levelName, dayLevel, GOOD_DAY } from './profile';
 import { Jupi, Paquita, HeartMeter, HeartIcon, PawIcon, StrokeIcon, habitIcon } from './art';
 
 const WELCOME_KEY = 'habitos-carol-welcome';
@@ -150,6 +150,12 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
             <span class="paquita-spot"><Paquita size={82} sleepy={mood.paquitaSleepy} /></span>
           </div>
         </div>
+        {filled ? (
+          <p class="dlevel">
+            {isToday && score < 50 ? null : <span class={`lv ${dayLevel(score).id}`}>{dayLevel(score).label}</span>}
+            {isToday && score < GOOD_DAY ? <span>{GOOD_DAY - score === 1 ? 'Falta 1 huellita' : `Faltan ${GOOD_DAY - score} huellitas`} para un día bueno</span> : null}
+          </p>
+        ) : null}
         <p class="bubble" aria-live="polite">{mood.text}</p>
         <div class="hero-foot">
           <span>{filled} de {habits.length} hábitos{bonus ? ` · +${bonus} de plus` : ''}</span>
@@ -172,7 +178,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
             </button>
           ))}
         </div>
-        <p class="hint">Un día con {c.threshold} huellitas o más es un día con mimos · comodín de la semana {st.wildcardUsed ? 'usado' : 'disponible'}</p>
+        <p class="hint">Desde {c.threshold} huellitas es un día con mimos · comodín de la semana {st.wildcardUsed ? 'usado' : 'disponible'}</p>
       </section>
 
       {GROUPS.map((g) => {
@@ -202,7 +208,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
                       {e ? <svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg> : null}
                     </span>}
                   </div>
-                  <div class="opts" role="group" aria-label={h.label} style={{ gridTemplateColumns: `repeat(${Math.min(h.options.length, 5)}, minmax(0, 1fr))` }}>
+                  <div class="opts" role="group" aria-label={h.label} style={{ gridTemplateColumns: `repeat(${h.options.length > 4 && h.options.some((o) => o.label.length > 6) ? 3 : Math.min(h.options.length, 5)}, minmax(0, 1fr))` }}>
                     {h.options.map((o) => {
                       const on = isPicked(h, e, o.id);
                       return (
@@ -261,8 +267,8 @@ function Celebration({ score, streak, done, onClose }: { score: number; streak: 
       <div class="box">
         <div class="hearts" aria-hidden="true"><HeartIcon size={22} /><HeartIcon size={30} fill="#F3B47A" /><HeartIcon size={22} fill="#B8A4E0" /></div>
         <div class="t">¡Día guardado!</div>
-        <div class="pets"><Jupi size={140} /><Paquita size={96} sleepy={score < 70} /></div>
-        <div class="p">{score} <span>huellitas</span></div>
+        <div class="pets"><Jupi size={140} /><Paquita size={96} sleepy={score < GOOD_DAY} /></div>
+        <div class="p">{score} <span>huellitas · {dayLevel(score).label}</span></div>
         <div class="s">{done
           ? (streak > 1 ? `${streak} días seguidos con mimos. ¡Qué orgullo!` : '¡Día con mimos! Hoy empieza tu racha.')
           : 'Cada pasito cuenta. Mañana, un poquito más.'}</div>

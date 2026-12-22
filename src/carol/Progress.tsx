@@ -3,7 +3,7 @@ import { activeHabits, dayScore, rangeKeys, todayKey, shortDate, addDays, weekSt
 import { useData } from '../core/store';
 import { habitAverage, isDone, firstKey } from '../core/stats';
 import { Header } from '../core/ui';
-import { GROUPS } from './profile';
+import { GROUPS, DAY_LEVELS, dayLevel } from './profile';
 import { LineChart, movingAvg } from '../core/chart';
 
 const RANGES = [
@@ -15,7 +15,7 @@ const RANGES = [
 
 const GRID = '#EADBEF';
 const ptsColor = (r: number) => (r >= 0.85 ? '#E58AA0' : r >= 0.6 ? '#F4A3B5' : r >= 0.35 ? '#F3C79E' : '#D9CCE0');
-const heatColor = (s: number | null) => s == null ? '#F3ECEF' : s >= 90 ? '#D9667F' : s >= 70 ? '#EE8FA6' : s >= 40 ? '#F7C1CE' : '#FBE3EA';
+const heatColor = (s: number | null) => s == null ? '#F3ECEF' : dayLevel(s).color;
 
 export function Progress({ goSettings }: { goSettings: () => void }) {
   const data = useData();
@@ -108,7 +108,7 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
         <div class="heat" role="img" aria-label="Mapa del último año">
           {heat.map((h) => <div key={h.k} title={h.s != null ? `${shortDate(h.k)}: ${h.s}` : shortDate(h.k)} style={{ background: h.s === undefined ? 'transparent' : heatColor(h.s), outline: h.k === today ? '1.5px solid #4B3550' : undefined }} />)}
         </div>
-        <div class="legend"><span>menos</span><i style={{ background: '#F3ECEF' }} /><i style={{ background: '#FBE3EA' }} /><i style={{ background: '#F7C1CE' }} /><i style={{ background: '#EE8FA6' }} /><i style={{ background: '#D9667F' }} /><span>más</span></div>
+        <div class="legend levels">{DAY_LEVELS.map((l) => <span key={l.id}><i style={{ background: l.color }} /><b>{l.label}</b> {l.range}</span>)}</div>
       </section>
 
       <section class="card">
