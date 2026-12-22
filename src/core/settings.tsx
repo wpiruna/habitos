@@ -5,7 +5,7 @@ import type { ComponentChildren } from 'preact';
 import { Habit, WeeklyGoal, goalLevel, newId, activeHabits, dayScore, todayKey, Data, entryLabel, groups } from './model';
 import { profile } from './profile';
 import { useData, updateConfig, getData, setData, wipeLocal } from './store';
-import { getSettings, saveSettings, syncNow, testConnection, useSync, SyncSettings } from './sync';
+import { getSettings, saveSettings, forgetSync, syncNow, testConnection, useSync, SyncSettings } from './sync';
 import { mergeData, serialize, parse } from './merge';
 import { goalLabel } from './stats';
 import { Header, Switch, toast, syncText, ask } from './ui';
@@ -326,7 +326,7 @@ export function DangerZone() {
       <p class="hint">Borra los datos guardados en este dispositivo. Si sincronizas con GitHub, se volverán a descargar al conectar.</p>
       <button class="btn danger" onClick={async () => {
         if (!(await ask({ title: '¿Borrar los datos de este dispositivo?', body: 'Se borran todos tus registros y ajustes de este dispositivo y se desconecta la sincronización. Si no tienes copia ni sincronización, se pierden para siempre.', ok: 'Borrar todo', danger: true }))) return;
-        saveSettings(null); await wipeLocal(); toast('Datos de este dispositivo borrados');
+        forgetSync(); await wipeLocal(); toast('Datos de este dispositivo borrados');
       }}>Borrar datos de este dispositivo</button>
     </section>
   );

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { emptyData, dayScore, maxScore, maxPts, normalizeData, toggleOption, signed, goalLevel, todayKey, addDays } from '../core/model';
 import { achievements, streaks, weeklyProgress } from '../core/stats';
-import { mergeData, serialize, parse } from '../core/merge';
+import { mergeData, mergeFirst, serialize, parse } from '../core/merge';
 import { splitTodos, mergeTodos, DAY_MS } from '../core/todos';
 import { setProfile } from '../core/profile';
 import { carol, moodFor, levelName, dayLevel, GROUPS } from './profile';
@@ -134,6 +134,27 @@ describe('Hábitos Carol', () => {
     expect(mergeData(a, emptyData()).todos!.length).toBe(3);
     // Sin tareas, el archivo es igual que antes
     expect(serialize(emptyData())).not.toContain('todos');
+  });
+  it('teléfono nuevo: al conectar por primera vez manda el repositorio, sin perder lo marcado antes', () => {
+    const now = Date.now();
+    const repo = emptyData();
+    repo.config = { ...repo.config, u: 100, habits: repo.config.habits.map((h) => (h.id === 'lec' ? { ...h, label: 'Leer en la cama' } : h)) };
+    repo.days['2026-12-20'] = { h: { jupi: { o: 'si', p: 4 }, papa: { o: 'si', p: 5 } }, note: 'hola', u: 100 };
+    repo.days['2026-12-21'] = { h: { jupi: { o: 'si', p: 4 } }, u: 100 };
+    const nuevo = emptyData();
+    nuevo.config = { ...nuevo.config, name: 'Otra', u: now - 9 };
+    nuevo.days['2026-12-20'] = { h: { jupi: { o: 'no', p: 0 }, lec: { o: 'si', p: 3 } }, u: now - 9 };
+    nuevo.days['2026-12-22'] = { h: { aer: { o: 'lt20', p: 2, v: 15 } }, u: now - 9 };
+    const m = mergeFirst(nuevo, repo, now);
+    expect(m.config).toEqual({ ...repo.config, u: now });
+    expect(m.days['2026-12-20']).toEqual({ h: { jupi: { o: 'si', p: 4 }, papa: { o: 'si', p: 5 }, lec: { o: 'si', p: 3 } }, note: 'hola', u: now });
+    expect(m.days['2026-12-21']).toEqual(repo.days['2026-12-21']);
+    expect(m.days['2026-12-22']).toEqual(nuevo.days['2026-12-22']);
+    // Otra ventana con lo de antes ya no lo deshace, y un teléfono sin tocar queda igual que el repositorio
+    expect(mergeData(nuevo, m).config).toEqual(m.config);
+    expect(serialize(mergeFirst(emptyData(), repo))).toBe(serialize(repo));
+    // Si en el repositorio nunca se tocó la configuración, vale la del dispositivo
+    expect(mergeFirst(nuevo, { ...repo, config: { ...repo.config, u: 0 } }).config.name).toBe('Otra');
   });
   it('guarda sus datos aparte de los de Julián', () => {
     expect(carol.storageKey).not.toBe(julian.storageKey);

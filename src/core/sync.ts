@@ -2,7 +2,7 @@
 // Cada guardado es un commit: el historial del repo es tu copia de seguridad.
 import { useEffect, useState } from 'preact/hooks';
 import { getData, setData, isReady } from './store';
-import { mergeData, serialize, parse } from './merge';
+import { mergeData, mergeFirst, serialize, parse } from './merge';
 import { todayKey } from './model';
 
 export type SyncSettings = { owner: string; repo: string; path: string; token: string };
@@ -15,6 +15,23 @@ import { profile } from './profile';
 const SETTINGS_KEY = () => `${profile().prefix}-sync`;
 const LAST_KEY = () => `${profile().prefix}-sync-last`;
 const PENDING_KEY = () => `${profile().prefix}-sync-pending`;
+/** Repositorio con el que este dispositivo ya se ha sincronizado alguna vez. */
+const BASE_KEY = () => `${profile().prefix}-sync-base`;
+const baseOf = (s: SyncSettings) => `${s.owner}/${s.repo}/${s.path}`.toLowerCase();
+
+/** ¿Es la primera vez con este repositorio? (los dispositivos conectados antes de existir la marca solo tienen la fecha) */
+function isFirstSync(s: SyncSettings) {
+  const base = localStorage.getItem(BASE_KEY());
+  return base ? base !== baseOf(s) : !localStorage.getItem(LAST_KEY());
+}
+
+/** Al borrar los datos del dispositivo: la próxima conexión vuelve a ser la primera. */
+export function forgetSync() {
+  saveSettings(null);
+  for (const k of [LAST_KEY(), PENDING_KEY(), BASE_KEY()]) localStorage.removeItem(k);
+  st = { status: 'off' };
+  emit();
+}
 
 export function getSettings(): SyncSettings | null {
   try {
@@ -137,12 +154,13 @@ async function doSync() {
   if (!s || !isReady()) return;
   if (!navigator.onLine) { setState({ status: 'offline' }); return; }
   setState({ status: 'syncing', error: undefined });
+  const merge = isFirstSync(s) ? mergeFirst : mergeData;
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
       const local = getData();
       const remote = await getRemote(s);
       const remoteData = remote.text ? parse(remote.text) : null;
-      const merged = remoteData ? mergeData(local, remoteData) : local;
+      const merged = remoteData ? merge(local, remoteData) : local;
       const text = serialize(merged);
       if (text !== remote.text) {
         try { await putRemote(s, text, remote.sha); }
@@ -150,12 +168,13 @@ async function doSync() {
       }
       // Si mientras tanto has tocado algo, getData() ya no es `local`: lo fusionamos de nuevo.
       const now = getData();
-      const finalData = now === local ? merged : mergeData(now, merged);
+      const finalData = now === local ? merged : merge(now, merged);
       if (serialize(finalData) !== serialize(now)) setData(finalData, { local: false });
       if (now !== local) { again = true; }
       else localStorage.removeItem(PENDING_KEY());
       const last = Date.now();
       localStorage.setItem(LAST_KEY(), String(last));
+      localStorage.setItem(BASE_KEY(), baseOf(s));
       setState({ status: localStorage.getItem(PENDING_KEY()) ? 'pending' : 'ok', last });
       return;
     }

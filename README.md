@@ -38,6 +38,8 @@ nunca se mezclan.
 - Si lo conectas en Ajustes, en un archivo `habitos.json` dentro de un repositorio **privado** de GitHub
   (`habitos-datos` para Julián, `habitos-carol-datos` para Carol). Cada cambio es un commit: el historial es tu copia de seguridad.
   Este repositorio (`habitos`) solo contiene el código de la app, nunca datos.
+- La primera vez que un dispositivo se conecta a un repositorio con datos, manda lo del repositorio y se añade lo que
+  solo estuviera en el dispositivo. Después gana, día a día, el cambio más reciente.
 
 ## Desarrollo
 
