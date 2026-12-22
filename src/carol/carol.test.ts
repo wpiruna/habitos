@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { emptyData, dayScore, maxScore, maxPts, normalizeData, toggleOption, signed, goalLevel, todayKey, addDays } from '../core/model';
 import { achievements, streaks, weeklyProgress } from '../core/stats';
 import { mergeData, serialize, parse } from '../core/merge';
+import { splitTodos, mergeTodos, DAY_MS } from '../core/todos';
 import { setProfile } from '../core/profile';
 import { carol, moodFor, levelName, dayLevel, GROUPS } from './profile';
 import { julian } from '../julian/profile';
@@ -108,6 +109,31 @@ describe('Hábitos Carol', () => {
     expect(serialize(parse(text))).toBe(text);
     expect(normalizeData(JSON.parse(text)).config.u).toBe(d.config.u);
     expect(mergeData(d, parse(text)).days['2026-12-20'].note).toBe('Parque con Jupi');
+  });
+  it('pendientes: las hechas duran dos semanas, luego desaparecen y no resucitan', () => {
+    const now = Date.now();
+    const t = (id: string, x: object = {}) => ({ id, text: id, c: 1, u: now - 20 * DAY_MS, ...x });
+    const hecha = t('vieja', { done: now - 14 * DAY_MS, u: now - 14 * DAY_MS });
+    const d = normalizeData({ days: {}, todos: [t('pan'), t('reciente', { done: now - 13.9 * DAY_MS }), hecha, { id: 'rota' }, t('vacia', { text: ' ' })] });
+    const s = splitTodos(d.todos);
+    expect([s.pending.map((x) => x.id), s.done.map((x) => x.id)]).toEqual([['pan'], ['reciente']]);
+    // Otro dispositivo que la tenía aún pendiente no la devuelve a la lista
+    expect(splitTodos(mergeTodos([t('vieja')], d.todos)).pending.map((x) => x.id)).toEqual(['pan']);
+    expect(splitTodos(mergeTodos(d.todos, [t('vieja')])).pending.map((x) => x.id)).toEqual(['pan']);
+    expect(serialize(parse(serialize(d)))).toBe(serialize(d));
+  });
+  it('pendientes: dos dispositivos se fusionan tarea a tarea, sin tocar hábitos ni días', () => {
+    const now = Date.now();
+    const a = { ...emptyData(), todos: [{ id: 'a', text: 'A', c: 1, u: now - 5 }, { id: 'x', text: 'X', c: 2, u: now - 5 }, { id: 'q', text: '', c: 3, del: true, u: now }] };
+    const b = { ...emptyData(), todos: [{ id: 'b', text: 'B', c: 4, u: now }, { id: 'x', text: 'X', c: 2, done: now, u: now }, { id: 'q', text: 'Q', c: 3, u: now - 9 }] };
+    for (const m of [mergeData(a, b), mergeData(b, a)]) {
+      const s = splitTodos(m.todos);
+      expect([s.pending.map((x) => x.id), s.done.map((x) => x.id)]).toEqual([['b', 'a'], ['x']]);
+    }
+    // Una versión antigua de la app que no conoce las tareas no las borra
+    expect(mergeData(a, emptyData()).todos!.length).toBe(3);
+    // Sin tareas, el archivo es igual que antes
+    expect(serialize(emptyData())).not.toContain('todos');
   });
   it('guarda sus datos aparte de los de Julián', () => {
     expect(carol.storageKey).not.toBe(julian.storageKey);

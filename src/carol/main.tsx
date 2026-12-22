@@ -16,6 +16,7 @@ import { IconChart, IconGear, Toaster, DialogHost, toast, ask } from '../core/ui
 import { carol } from './profile';
 import { AppIcon } from './art';
 import { Today } from './Today';
+import { Todos } from './Todos';
 import { Progress } from './Progress';
 import { Achievements } from './Achievements';
 import { Settings } from './Settings';
@@ -24,11 +25,13 @@ const Ico = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 const IconHeart = () => <Ico d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.5-7 10-7 10z" />;
+const IconList = () => <Ico d="M4 6.5l1.5 1.5L8 5M4 13l1.5 1.5L8 11.5M4 19.5l1.5 1.5L8 18M12 6.5h8M12 13h8M12 19.5h8" />;
 const IconFlower = () => <Ico d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9c0-3 1-5 0-6-1 1 0 3 0 6zM12 9V4M9.2 11.1 4.8 9.6M14.8 11.1l4.4-1.5M10.2 14.6 7.5 18.4M13.8 14.6l2.7 3.8" />;
 
-type Tab = 'hoy' | 'progreso' | 'logros' | 'ajustes';
+type Tab = 'hoy' | 'pendientes' | 'progreso' | 'logros' | 'ajustes';
 const TABS: { id: Tab; label: string; icon: () => preact.JSX.Element }[] = [
   { id: 'hoy', label: 'Hoy', icon: IconHeart },
+  { id: 'pendientes', label: 'Pendientes', icon: IconList },
   { id: 'progreso', label: 'Progreso', icon: IconChart },
   { id: 'logros', label: 'Logros', icon: IconFlower },
   { id: 'ajustes', label: 'Ajustes', icon: IconGear },
@@ -69,6 +72,7 @@ function App() {
     <>
       <main>
         {tab === 'hoy' ? <Today dateKey={dateKey} setDateKey={setDateKey} goSettings={() => go('ajustes')} /> : null}
+        {tab === 'pendientes' ? <Todos goSettings={() => go('ajustes')} /> : null}
         {tab === 'progreso' ? <Progress goSettings={() => go('ajustes')} /> : null}
         {tab === 'logros' ? <Achievements goSettings={() => go('ajustes')} /> : null}
         {tab === 'ajustes' ? <Settings /> : null}

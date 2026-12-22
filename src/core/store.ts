@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Data, Day, Config, emptyData, normalizeData } from './model';
 import { mergeData, serialize } from './merge';
 import { profile } from './profile';
+import type { Todo } from './todos';
 
 /** Clave de IndexedDB de la app (cada app guarda sus datos aparte). */
 const KEY = () => profile().storageKey;
@@ -133,6 +134,12 @@ export function updateConfig(fn: (c: Config) => void) {
   fn(copy);
   copy.u = Date.now();
   setData({ ...data, config: copy }, { local: true });
+}
+
+export function updateTodos(fn: (list: Todo[]) => void) {
+  const todos: Todo[] = JSON.parse(JSON.stringify(data.todos ?? []));
+  fn(todos);
+  setData({ ...data, todos }, { local: true });
 }
 
 export async function wipeLocal() {

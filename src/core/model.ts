@@ -1,6 +1,7 @@
 // Modelo de datos y cálculo de puntuaciones, común a todas las apps.
 // Lo propio de cada app (hábitos por defecto, secciones, migraciones) está en su perfil.
 import { profile } from './profile';
+import { Todo, cleanTodos } from './todos';
 
 /** `x`: en hábitos de selección múltiple, opción excluyente (p. ej. «Nada»): al marcarla se quitan las demás y viceversa. */
 export type Option = { id: string; label: string; pts: number; v?: number; x?: boolean };
@@ -52,7 +53,7 @@ export type Config = {
   cv?: number;
   u: number;
 };
-export type Data = { v: 1; config: Config; days: Record<string, Day> };
+export type Data = { v: 1; config: Config; days: Record<string, Day>; /** Lista de pendientes (solo en las apps que la tienen). */ todos?: Todo[] };
 
 export const AEROBIC_ID = 'aer';
 
@@ -127,7 +128,8 @@ export function normalizeData(input: any): Data {
   }
   const migratedConfig = migrateConfig(config);
   if ((config.cv ?? 1) < p.configVersion) p.migrateDays?.(config.cv ?? 1, migratedConfig, days, config);
-  return { v: 1, config: migratedConfig, days };
+  const todos = cleanTodos(input?.todos);
+  return { v: 1, config: migratedConfig, days, ...(todos.length ? { todos } : {}) };
 }
 
 // ---------- Puntuación ----------

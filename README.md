@@ -26,6 +26,8 @@ nunca se mezclan.
   hay dos opciones que restan, pero la nota nunca baja de 0. Menos de 50 es «a mejorar», 50–59 «regular»,
   60–74 «día bueno» y 75 o más «excelente». Cada hábito enseña cómo va su meta de la semana.
   El corazón se llena y Jupi y Paquita se despiertan a medida que avanza el día. Al guardar, una pequeña celebración.
+- **Pendientes**: lista de tareas con nombre. Al marcarlas pasan tachadas a «Hechas», donde siguen dos semanas y luego
+  desaparecen. Se sincronizan con el resto de los datos.
 - **Progreso**: evolución de las huellitas y de cada hábito.
 - **Logros**: niveles de jardín (Semillita → Bosque de mimos), días con mimos (60 o más), objetivos de la semana y postales.
 - **Ajustes**: igual que en la app de Julián.
