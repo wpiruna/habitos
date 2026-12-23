@@ -1,6 +1,7 @@
 // Perfil de «Hábitos Carol»: sus hábitos, secciones, niveles del jardín, ánimo de Jupi y Paquita y postales.
 import { Config, Day, Habit, Option, WeeklyGoal, AEROBIC_ID, dayScore, entryPoints, addDays, weekStart, todayKey } from '../core/model';
 import { Achievement, count, maxRun, pts, eachDay, weeklyProgress } from '../core/stats';
+import { scoreOn } from '../core/rest';
 import type { AppProfile } from '../core/profile';
 
 export const GROUPS = [
@@ -212,17 +213,15 @@ export function moodFor(score: number, isToday: boolean, filled = 0): Mood {
 }
 
 // ---------- Postales (logros) ----------
-const score = (c: { data: { config: Config } }, d: Parameters<typeof dayScore>[0]) => dayScore(d, c.data.config);
-
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'primer', title: 'Primer pasito', desc: 'Registra tu primer día', target: 1, value: (c) => (c.first ? 1 : 0) },
   { id: 'racha7', title: 'Una semana de mimos', desc: '7 días seguidos con mimos', target: 7, value: (c) => c.best },
   { id: 'racha30', title: 'Un mes de mimos', desc: '30 días seguidos con mimos', target: 30, value: (c) => c.best },
   { id: 'racha100', title: 'Cien días de mimos', desc: '100 días seguidos con mimos', target: 100, value: (c) => c.best },
   { id: 'racha365', title: 'Un año precioso', desc: '365 días seguidos con mimos', target: 365, value: (c) => c.best },
-  { id: 'abrazo', title: 'Día de abrazo', desc: 'Un día con 90 o más', target: 1, value: (c) => count(c, (d) => score(c, d) >= 90) },
-  { id: 'abrazo10', title: 'Diez abrazos', desc: '10 días con 90 o más', target: 10, value: (c) => count(c, (d) => score(c, d) >= 90) },
-  { id: 'perfect', title: 'Día perfecto', desc: 'Un día con 100 huellitas', target: 1, value: (c) => count(c, (d) => score(c, d) >= 100) },
+  { id: 'abrazo', title: 'Día de abrazo', desc: 'Un día con 90 o más', target: 1, value: (c) => count(c, (_, k) => scoreOn(c.data, k) >= 90) },
+  { id: 'abrazo10', title: 'Diez abrazos', desc: '10 días con 90 o más', target: 10, value: (c) => count(c, (_, k) => scoreOn(c.data, k) >= 90) },
+  { id: 'perfect', title: 'Día perfecto', desc: 'Un día con 100 huellitas', target: 1, value: (c) => count(c, (_, k) => scoreOn(c.data, k) >= 100) },
   { id: 'jupi', title: 'Ratitos con Jupi', desc: '30 días paseando, peinando o jugando con Jupi', target: 30, value: (c) => count(c, (d) => pts(d, 'jupi') >= 4) },
   { id: 'jupi7', title: 'Jupi feliz', desc: '7 días seguidos dedicándole un rato a Jupi', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'jupi') >= 4) },
   { id: 'dientes', title: 'Sonrisa de Jupi', desc: '30 días cuidando los dientes de Jupi', target: 30, value: (c) => count(c, (d) => pts(d, 'dientes') >= 5) },

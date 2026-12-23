@@ -2,12 +2,13 @@ import { useEffect, useState } from 'preact/hooks';
 // Secciones de Ajustes comunes a todas las apps: sincronización, instalación, copias,
 // objetivos semanales, hábitos, preferencias y borrado.
 import type { ComponentChildren } from 'preact';
-import { Habit, WeeklyGoal, goalLevel, newId, activeHabits, dayScore, todayKey, Data, entryLabel, groups } from './model';
+import { Habit, WeeklyGoal, goalLevel, newId, activeHabits, todayKey, Data, entryLabel, groups } from './model';
 import { profile } from './profile';
 import { useData, updateConfig, getData, setData, wipeLocal } from './store';
 import { getSettings, saveSettings, forgetSync, syncNow, testConnection, useSync, SyncSettings } from './sync';
 import { mergeData, serialize, parse } from './merge';
 import { goalLabel } from './stats';
+import { scoreOn } from './rest';
 import { Header, Switch, toast, syncText, ask } from './ui';
 
 // ---------- Instalación ----------
@@ -120,7 +121,7 @@ function toCSV(d: Data) {
   const rows = Object.keys(d.days).sort().map((k) => {
     const day = d.days[k];
     const opt = (h: Habit) => { const e = day.h[h.id]; return e ? `${entryLabel(h, e)} (${e.p})` : ''; };
-    return [k, dayScore(day, c), ...hs.map(opt), day.h.aer?.v ?? '', (day.acts ?? []).join(', '), day.weight != null ? String(day.weight).replace('.', ',') : '',
+    return [k, scoreOn(d, k), ...hs.map(opt), day.h.aer?.v ?? '', (day.acts ?? []).join(', '), day.weight != null ? String(day.weight).replace('.', ',') : '',
       day.bp ? `${day.bp.s}/${day.bp.d}` : '', (day.goals ?? []).filter((g) => g.done).length, (day.goals ?? []).map((g) => (g.done ? '[x] ' : '[ ] ') + g.text).join(' | '), day.note ?? ''].map(q).join(';');
   });
   return '\uFEFF' + [head.map(q).join(';'), ...rows].join('\n');
@@ -245,6 +246,7 @@ export function HabitsEditor() {
           <div class="inside">
             <div class="toggle"><span>Activo</span><Switch on={h.active} label={`Activar ${h.label}`} onChange={(v) => upd(h.id, (x) => { x.active = v; })} /></div>
             <div class="toggle"><span>Plus: sus puntos se suman a la nota como extra y no resta si no lo haces{profile().plusExample ? ` (${profile().plusExample})` : ''}</span><Switch on={!!h.bonus} label={`Plus en ${h.label}`} onChange={(v) => upd(h.id, (x) => { if (v) x.bonus = true; else delete x.bonus; })} /></div>
+            {profile().restOption && !h.bonus ? <div class="toggle"><span>Descanso: al día siguiente de hacerlo no puntúa y a los dos días vale la mitad. Con su objetivo semanal cumplido, no hacerlo no resta</span><Switch on={!!h.rest} label={`Descanso en ${h.label}`} onChange={(v) => upd(h.id, (x) => { if (v) x.rest = true; else delete x.rest; })} /></div> : null}
             <div class="toggle"><span>Se pueden marcar varias opciones (suman puntos)</span><Switch on={!!h.multi} label={`Selección múltiple en ${h.label}`} onChange={(v) => upd(h.id, (x) => { if (v) x.multi = true; else delete x.multi; })} /></div>
             <label class="lbl">Nombre<input class="field" value={h.label} onChange={(e) => upd(h.id, (x) => { x.label = (e.target as HTMLInputElement).value || x.label; })} /></label>
             <label class="lbl">Sección

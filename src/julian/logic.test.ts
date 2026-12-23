@@ -3,6 +3,7 @@ import { dayBonus, maxScore, emptyData, dayScore, addDays, weekStart, isoWeek, D
 import { setProfile } from '../core/profile';
 import { julian, rankFor, CONFIG_VERSION, GROUPS } from './profile';
 import { streaks, levelInfo, weeklyProgress, achievements } from '../core/stats';
+import { restOn, scoreOn } from '../core/rest';
 import { mergeData, serialize, parse } from '../core/merge';
 
 setProfile(julian);
@@ -263,5 +264,64 @@ describe('el sol es un plus', () => {
     const again = normalizeData(JSON.parse(JSON.stringify(m)));
     expect(again.config.u).toBe(m.config.u);
     expect(again.days['2026-12-19']).toEqual(m.days['2026-12-19']);
+  });
+});
+
+describe('descanso entre entrenamientos', () => {
+  const E = (o: string, p: number) => ({ o, p });
+  // Todo perfecto menos el entrenamiento
+  const base = () => Object.fromEntries(emptyData().config.habits.filter((h) => !h.bonus && !h.rest).map((h) => {
+    const o = h.options.reduce((a, b) => (b.pts > a.pts ? b : a));
+    return [h.id, E(o.id, h.multi ? maxPts(h) : o.pts)];
+  }));
+  const si = E('si', 10);
+  const no = E('no', 1);
+  const make = (days: Record<string, Record<string, { o: string; p: number }>>) => {
+    const d = emptyData();
+    for (const [k, h] of Object.entries(days)) d.days[k] = { h: { ...base(), ...h }, u: 1 };
+    return d;
+  };
+  // 2026-12-14 es lunes. Se mira un solo entrenamiento cada vez: los otros se desactivan
+  const only = (d: ReturnType<typeof make>, id = 'fue') => { d.config.habits.forEach((h) => { if (h.rest && h.id !== id) h.active = false; }); return d; };
+
+  it('día siguiente 0, a los dos días la mitad, después entero', () => {
+    const d = only(make({ '2026-12-14': { fue: si }, '2026-12-15': {}, '2026-12-16': {}, '2026-12-17': {} }));
+    expect(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17'].map((k) => scoreOn(d, k))).toEqual([100, 100, Math.round(7000 / 75), Math.round(7000 / 80)]);
+    expect(restOn(d, '2026-12-15').get('fue')).toEqual({ w: 0, free: false });
+    expect(restOn(d, '2026-12-16').get('fue')).toEqual({ w: 0.5, free: false });
+    expect(restOn(d, '2026-12-17').has('fue')).toBe(false);
+    d.days['2026-12-16'].h.fue = si;
+    expect(scoreOn(d, '2026-12-16')).toBe(100);
+    // Marcar «No» no es entrenar
+    expect(restOn(only(make({ '2026-12-14': { fue: no } })), '2026-12-15').size).toBe(0);
+  });
+  it('entrenar en día de descanso ni puntúa ni resta, y el descanso vuelve a empezar', () => {
+    const d = only(make({ '2026-12-14': { fue: si }, '2026-12-15': { fue: si } }));
+    d.config.weeklyGoals = [];
+    expect(scoreOn(d, '2026-12-15')).toBe(100);
+    expect(restOn(d, '2026-12-16').get('fue')!.w).toBe(0);
+  });
+  it('con el objetivo de la semana cumplido no resta hasta el lunes, y hacerlo suma', () => {
+    const d = only(make({ '2026-12-14': { fue: si }, '2026-12-17': { fue: si }, '2026-12-19': {}, '2026-12-20': { mad: E('x', 0) }, '2026-12-21': {} }));
+    d.config.weeklyGoals = [{ id: 'g', habit: 'fue', minPts: 10, times: 2 }];
+    expect(scoreOn(d, '2026-12-19')).toBe(100);
+    expect(restOn(d, '2026-12-20').get('fue')).toEqual({ w: 1, free: true });
+    const sin = scoreOn(d, '2026-12-20');
+    d.days['2026-12-20'].h.fue = si;
+    expect(scoreOn(d, '2026-12-20')).toBeGreaterThan(sin);
+    delete d.days['2026-12-20'].h.fue;
+    expect(restOn(d, '2026-12-21').size).toBe(0);
+    // Lo que se haga después no cambia un día pasado
+    expect(restOn(d, '2026-12-16').get('fue')).toEqual({ w: 0.5, free: false });
+  });
+  it('de v4 a v5: solo se añade el descanso, igual en todos los dispositivos', () => {
+    const old = emptyData();
+    old.config.cv = 4; old.config.u = 500;
+    old.config.habits = old.config.habits.map(({ rest, ...h }) => (h.id === 'fue' ? { ...h, label: 'Pesas' } : h));
+    const m = normalizeData(JSON.parse(JSON.stringify(old)));
+    expect(m.config).toMatchObject({ cv: 5, u: 501 });
+    expect(m.config.habits.filter((h) => h.rest).map((h) => h.id).sort()).toEqual(['abs', 'aer', 'fue']);
+    expect(m.config.habits.map(({ rest, ...h }) => h)).toEqual(old.config.habits);
+    expect(m.config.weeklyGoals).toEqual(old.config.weeklyGoals);
   });
 });

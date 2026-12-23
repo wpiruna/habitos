@@ -1,8 +1,9 @@
 // Perfil de la app de Julián: hábitos, secciones, migraciones, rangos y medallas.
 import {
-  Config, Day, Entry, Habit, Option, AEROBIC_ID, entryPoints, dayScore, addDays, weekStart,
+  Config, Day, Entry, Habit, Option, AEROBIC_ID, entryPoints, addDays, weekStart,
 } from '../core/model';
 import { Achievement, count, maxRun, pts, eachDay, weeklyProgress } from '../core/stats';
+import { scoreOn } from '../core/rest';
 import type { AppProfile } from '../core/profile';
 
 export type GroupId = 'despertar' | 'combustible' | 'mente' | 'entrenamiento';
@@ -72,9 +73,9 @@ export function defaultConfig(): Config {
         { id: '30-60', label: '30–60′', pts: 8 },
         { id: 'gt60', label: '>1h', pts: 10 },
       ] },
-      { id: 'abs', label: 'Abdominales', group: 'entrenamiento', active: true, builtin: true, options: yesNo() },
-      { id: 'fue', label: 'Fuerza', group: 'entrenamiento', active: true, builtin: true, options: yesNo() },
-      { id: AEROBIC_ID, label: 'Aeróbico', group: 'entrenamiento', active: true, builtin: true, hint: 'Puntúa el tiempo; el tipo de actividad no cambia la nota', options: [
+      { id: 'abs', label: 'Abdominales', group: 'entrenamiento', active: true, builtin: true, rest: true, options: yesNo() },
+      { id: 'fue', label: 'Fuerza', group: 'entrenamiento', active: true, builtin: true, rest: true, options: yesNo() },
+      { id: AEROBIC_ID, label: 'Aeróbico', group: 'entrenamiento', active: true, builtin: true, rest: true, hint: 'Puntúa el tiempo; el tipo de actividad no cambia la nota', options: [
         { id: 'no', label: 'No', pts: 1, v: 0 },
         { id: '30m', label: '30′', pts: 5, v: 30 },
         { id: '1h', label: '1 h', pts: 8, v: 60 },
@@ -96,7 +97,7 @@ export function defaultConfig(): Config {
   };
 }
 
-export const CONFIG_VERSION = 4;
+export const CONFIG_VERSION = 5;
 
 /**
  * Lleva una configuración guardada al esquema actual.
@@ -104,6 +105,7 @@ export const CONFIG_VERSION = 4;
  * y el aeróbico se mide en tramos de 30 min a 1 h 30.
  * v3: «Sol: momento del día» gana la opción «Nada» (0 puntos, excluyente).
  * v4: el sol pasa a ser un plus (hasta +10 sobre la nota): tiempo 0/2/4/6 y momento 0/2/1/1.
+ * v5: fuerza, abdominales y aeróbico piden descanso (`rest`). No toca nada más.
  */
 function migrateConfig(c: Config): Config {
   if ((c.cv ?? 1) >= CONFIG_VERSION) return c;
@@ -142,7 +144,14 @@ function migrateConfig(c: Config): Config {
       };
     }
   }
-  return { ...c, habits, weeklyGoals, cv: CONFIG_VERSION, u: Math.max(Date.now(), (c.u ?? 0) + 1) };
+  // v5: descanso entre entrenamientos
+  for (const id of ['abs', 'fue', AEROBIC_ID]) {
+    const i = habits.findIndex((h) => h.id === id && h.builtin);
+    if (i >= 0) habits[i] = { ...habits[i], rest: true };
+  }
+  // Desde v4 la fecha no depende del momento: todos los dispositivos llegan a lo mismo y ninguno pisa cambios más nuevos
+  const u = (c.cv ?? 1) < 4 ? Math.max(Date.now(), (c.u ?? 0) + 1) : (c.u ?? 0) + 1;
+  return { ...c, habits, weeklyGoals, cv: CONFIG_VERSION, u };
 }
 
 
@@ -194,9 +203,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'racha30', title: 'Disciplina de hierro', desc: '30 días de racha', target: 30, value: (c) => c.best },
   { id: 'racha100', title: 'Imparable', desc: '100 días de racha', target: 100, value: (c) => c.best },
   { id: 'racha365', title: 'Leyenda viva', desc: '365 días de racha', target: 365, value: (c) => c.best },
-  { id: 'legend', title: 'Despertar legendario', desc: 'Un día con 90 o más', target: 1, value: (c) => count(c, (d) => dayScore(d, c.data.config) >= 90) },
-  { id: 'legend10', title: 'Poder desbordado', desc: '10 días con 90 o más', target: 10, value: (c) => count(c, (d) => dayScore(d, c.data.config) >= 90) },
-  { id: 'perfect', title: 'Día perfecto', desc: 'Un día con 100 puntos', target: 1, value: (c) => count(c, (d) => dayScore(d, c.data.config) >= 100) },
+  { id: 'legend', title: 'Despertar legendario', desc: 'Un día con 90 o más', target: 1, value: (c) => count(c, (_, k) => scoreOn(c.data, k) >= 90) },
+  { id: 'legend10', title: 'Poder desbordado', desc: '10 días con 90 o más', target: 10, value: (c) => count(c, (_, k) => scoreOn(c.data, k) >= 90) },
+  { id: 'perfect', title: 'Día perfecto', desc: 'Un día con 100 puntos', target: 1, value: (c) => count(c, (_, k) => scoreOn(c.data, k) >= 100) },
   { id: 'madrug', title: 'Madrugador', desc: '5 días seguidos en pie a las 8 o antes', target: 5, value: (c) => maxRun(c, (d) => pts(d, 'mad') >= 7) },
   { id: 'alba', title: 'Antes que el sol', desc: '20 días levantándote antes de las 7', target: 20, value: (c) => count(c, (d) => pts(d, 'mad') >= 10) },
   { id: 'ayuno', title: 'Ayuno de acero', desc: '7 días seguidos con 15 h o más de ayuno', target: 7, value: (c) => maxRun(c, (d) => pts(d, 'ayu') >= 7) },
@@ -229,6 +238,7 @@ export const julian: AppProfile = {
   plusExample: 'como el sol',
   groups: GROUPS,
   fallbackGroup: 'mente',
+  restOption: true,
   defaultConfig,
   configVersion: CONFIG_VERSION,
   migrateConfig,

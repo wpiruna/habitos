@@ -22,7 +22,11 @@ export type Habit = {
    * Si no se hace, no resta: el día perfecto (100) se logra sin él.
    */
   bonus?: boolean;
+  /** Pide descanso: al día siguiente de hacerlo no puntúa y a los dos días vale la mitad (ver rest.ts). */
+  rest?: boolean;
 };
+/** Descanso de un hábito un día: cuánto vale (0–1) y si no hacerlo no resta. */
+export type Rest = { w: number; free: boolean };
 /** Lo que se registra de un hábito en un día: opción elegida, sus puntos y (si aplica) su valor numérico. */
 export type Entry = { o: string; p: number; v?: number };
 export type Goal = { id: string; text: string; done: boolean };
@@ -198,8 +202,9 @@ export function dayBonus(day: Day | undefined, c: Config): number {
  * Nota del día: 0–100 con los hábitos normales (los sin marcar cuentan 0, así crece a medida
  * que registras) más los puntos «plus» encima. Un día perfecto es 100; con plus puede pasar de 100.
  * Las opciones con puntos negativos restan, pero la nota nunca baja de 0.
+ * Los hábitos en descanso (`rest`) pesan menos y los demás ganan ese peso. Para la nota de un día, usa `scoreOn`.
  */
-export function dayScore(day: Day | undefined, c: Config): number {
+export function dayScore(day: Day | undefined, c: Config, rest?: Map<string, Rest>): number {
   if (!day) return 0;
   if (day.s != null) return day.s;
   let sum = 0;
@@ -207,9 +212,13 @@ export function dayScore(day: Day | undefined, c: Config): number {
   for (const h of activeHabits(c)) {
     if (h.bonus) continue;
     const m = maxPts(h);
-    max += m;
     const e = day.h[h.id];
-    if (e) sum += Math.min(e.p, m);
+    const p = e ? Math.min(e.p, m) : 0;
+    const r = rest?.get(h.id);
+    const w = r?.w ?? 1;
+    sum += w * p;
+    // Con el objetivo de la semana cumplido solo cuenta lo que se haga: nunca resta
+    max += w * (r?.free ? p : m);
   }
   return Math.max(0, Math.round((max ? (sum / max) * 100 : 0) + dayBonus(day, c)));
 }
@@ -220,6 +229,13 @@ export const maxScore = (c: Config) => 100 + activeHabits(c).filter((h) => h.bon
 export function filledCount(day: Day | undefined, c: Config): number {
   if (!day) return 0;
   return activeHabits(c).filter((h) => day.h[h.id]).length;
+}
+
+/** ¿Cumple este día el objetivo? */
+export function goalHit(habit: Habit | undefined, g: WeeklyGoal, d: Day | undefined) {
+  const e = d?.h[g.habit];
+  if (!e) return false;
+  return g.opt && habit ? isPicked(habit, e, g.opt) : e.p >= g.minPts;
 }
 
 /** Puntos con signo: +4, 0, −20. */

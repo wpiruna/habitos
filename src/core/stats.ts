@@ -1,8 +1,9 @@
 // Rachas, experiencia, objetivos semanales y logros.
 import {
-  Data, Day, Config, Habit, WeeklyGoal, isPicked, dayScore, addDays, weekStart, todayKey, optionLabelForMin, rangeKeys, diffDays,
+  Data, Day, Habit, goalHit, addDays, weekStart, todayKey, optionLabelForMin, rangeKeys, diffDays,
 } from './model';
 import { profile } from './profile';
+import { scoreOn } from './rest';
 
 export function firstKey(data: Data): string | null {
   let first: string | null = null;
@@ -14,7 +15,7 @@ export function firstKey(data: Data): string | null {
   return first;
 }
 
-export const isDone = (d: Day | undefined, c: Config) => !!d && dayScore(d, c) >= c.threshold;
+export const isDone = (data: Data, k: string) => !!data.days[k] && scoreOn(data, k) >= data.config.threshold;
 
 /**
  * Racha actual y récord. Un día cuenta si su nota llega al umbral.
@@ -29,7 +30,7 @@ export function streaks(data: Data, today = todayKey()) {
   let lastMiss = false;
   if (first && first <= today) {
     for (let k = first; k <= today; k = addDays(k, 1)) {
-      if (isDone(data.days[k], data.config)) {
+      if (isDone(data, k)) {
         cur++;
         best = Math.max(best, cur);
         lastMiss = false;
@@ -49,7 +50,7 @@ export function streaks(data: Data, today = todayKey()) {
 
 export function totalXP(data: Data): number {
   let xp = 0;
-  for (const k of Object.keys(data.days)) xp += dayScore(data.days[k], data.config);
+  for (const k of Object.keys(data.days)) xp += scoreOn(data, k);
   return xp;
 }
 
@@ -60,13 +61,6 @@ export function levelInfo(xp: number) {
   const base = 50 * (level - 1) * level;
   const next = 50 * level * (level + 1);
   return { level, xp, base, next, pct: (xp - base) / (next - base) };
-}
-
-/** ¿Cumple este día el objetivo? */
-export function goalHit(habit: Habit | undefined, g: WeeklyGoal, d: Day | undefined) {
-  const e = d?.h[g.habit];
-  if (!e) return false;
-  return g.opt && habit ? isPicked(habit, e, g.opt) : e.p >= g.minPts;
 }
 
 export function goalLabel(habit: Habit, minPts: number, opt?: string) {
@@ -110,9 +104,9 @@ export function maxRun(ctx: Ctx, pred: (d: Day | undefined) => boolean) {
   eachDay(ctx, (d) => { cur = pred(d) ? cur + 1 : 0; best = Math.max(best, cur); });
   return best;
 }
-export function count(ctx: Ctx, pred: (d: Day | undefined) => boolean) {
+export function count(ctx: Ctx, pred: (d: Day | undefined, k: string) => boolean) {
   let n = 0;
-  eachDay(ctx, (d) => { if (pred(d)) n++; });
+  eachDay(ctx, (d, k) => { if (pred(d, k)) n++; });
   return n;
 }
 

@@ -22,6 +22,8 @@ export type AppProfile = {
   /** Ejemplo que acompaña a la explicación de «Plus» en el editor de hábitos. */
   plusExample?: string;
   groups: Group[];
+  /** Ofrece en el editor de hábitos la opción «Descanso» (ver rest.ts). */
+  restOption?: boolean;
   /** Cómo se dice «esta opción o una mejor» en los objetivos (por defecto, « o más»). */
   goalSuffix?: string;
   /** Puntos mínimos y máximos por opción en el editor (por defecto, de 0 a 10). */

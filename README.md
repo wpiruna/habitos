@@ -15,6 +15,8 @@ nunca se mezclan.
 
 - **Hoy**: marcas cada hábito con un toque. La nota del día (0–100, más hasta +10 de plus por tomar el sol) es tu *nivel de poder* y sube de rango:
   Aprendiz → Guerrero (40) → Élite (70) → Legendario (90). Peso, tensión, misiones del día y nota libre.
+- **Descansos** (fuerza, abdominales y aeróbico; se cambia en Ajustes): al día siguiente de entrenar no puntúan, a los dos
+  días valen la mitad y su peso se reparte entre los demás hábitos. Con el objetivo de la semana cumplido, no hacerlos no resta.
 - **Progreso**: evolución de la nota, de cada hábito, del peso y la tensión; mapa del año y revisión semanal.
 - **Logros**: nivel por experiencia acumulada, racha con comodín semanal, objetivos de la semana y medallas.
 - **Ajustes**: sincronización con GitHub, copias (JSON/CSV), objetivos semanales, hábitos y opciones editables.

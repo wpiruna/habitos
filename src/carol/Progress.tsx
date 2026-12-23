@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
-import { activeHabits, dayScore, rangeKeys, todayKey, shortDate, addDays, weekStart, AEROBIC_ID, maxPts, isoWeek } from '../core/model';
+import { activeHabits, rangeKeys, todayKey, shortDate, addDays, weekStart, AEROBIC_ID, maxPts, isoWeek } from '../core/model';
 import { useData } from '../core/store';
 import { habitAverage, isDone, firstKey } from '../core/stats';
+import { scoreOn } from '../core/rest';
 import { Header } from '../core/ui';
 import { GROUPS, DAY_LEVELS, dayLevel } from './profile';
 import { LineChart, movingAvg } from '../core/chart';
@@ -27,11 +28,11 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
   const keys = rangeKeys(today, range);
   const has = (k: string) => !!data.days[k] && Object.keys(data.days[k].h).length > 0;
 
-  const scores = keys.map((k) => (has(k) ? dayScore(data.days[k], c) : null));
+  const scores = keys.map((k) => (has(k) ? scoreOn(data, k) : null));
   const recorded = scores.filter((s): s is number => s != null);
   const avg = recorded.length ? Math.round(recorded.reduce((a, b) => a + b, 0) / recorded.length) : 0;
   const best = recorded.length ? Math.max(...recorded) : 0;
-  const doneDays = keys.filter((k) => isDone(data.days[k], c)).length;
+  const doneDays = keys.filter((k) => isDone(data, k)).length;
   const first = firstKey(data);
   const possible = first ? keys.filter((k) => k >= first).length : 0;
 
@@ -48,7 +49,7 @@ export function Progress({ goSettings }: { goSettings: () => void }) {
   const heatStart = addDays(weekStart(today), -52 * 7);
   const heat = Array.from({ length: 53 * 7 }, (_, i) => {
     const k = addDays(heatStart, i);
-    return { k, s: k > today ? undefined : has(k) ? dayScore(data.days[k], c) : null };
+    return { k, s: k > today ? undefined : has(k) ? scoreOn(data, k) : null };
   });
 
   const thisWeek = rangeKeys(today, ((new Date().getDay() + 6) % 7) + 1);

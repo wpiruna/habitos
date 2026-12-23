@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  activeHabits, dayScore, filledCount, todayKey, addDays, dateOf, longDate, DAY_LETTERS, Habit, Option,
+  activeHabits, filledCount, todayKey, addDays, dateOf, longDate, DAY_LETTERS, Habit, Option,
   isPicked, toggleOption, maxPts, signed, linkedEntries, dayBonus, maxScore,
 } from '../core/model';
 import { useData, updateDay, resetDay, restoreDay, dayGen } from '../core/store';
 import { streaks, isDone, totalXP, levelInfo, weeklyProgress } from '../core/stats';
+import { scoreOn } from '../core/rest';
 import { syncNow, getSettings } from '../core/sync';
 import { SyncDot, SyncAlert, toast, ask, useSaveRequest } from '../core/ui';
 import { GROUPS, GROUP_TONE, moodFor, levelName, dayLevel, GOOD_DAY } from './profile';
@@ -46,7 +47,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   const today = todayKey();
   const isToday = dateKey === today;
   const day = data.days[dateKey];
-  const score = dayScore(day, c);
+  const score = scoreOn(data, dateKey);
   const habits = activeHabits(c);
   const filled = filledCount(day, c);
   const st = streaks(data, today);
@@ -88,8 +89,8 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   const week = Array.from({ length: 7 }, (_, i) => {
     const k = addDays(end, i - 6);
     const l = DAY_LETTERS[(dateOf(k).getDay() + 6) % 7];
-    const s = dayScore(data.days[k], c);
-    const state = k > today ? 'future' : isDone(data.days[k], c) ? 'done' : s > 0 ? 'some' : 'none';
+    const s = scoreOn(data, k);
+    const state = k > today ? 'future' : isDone(data, k) ? 'done' : s > 0 ? 'some' : 'none';
     return { k, l, n: Number(k.slice(8)), s, state };
   });
 
@@ -230,7 +231,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
       <button class="btn save" onClick={save}><HeartIcon />Guardar mi día</button>
       <button class="btn link" disabled={!hasData} onClick={doReset}>{hasData ? 'Empezar este día de cero' : 'Este día está vacío'}</button>
 
-      {celebrate ? <Celebration score={score} streak={st.current} done={isDone(day, c)} onClose={() => setCelebrate(false)} /> : null}
+      {celebrate ? <Celebration score={score} streak={st.current} done={isDone(data, dateKey)} onClose={() => setCelebrate(false)} /> : null}
     </div>
   );
 }
