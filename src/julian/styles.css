@@ -199,6 +199,8 @@ select.field { appearance: none; }
 .kibar.over .kifill { background: linear-gradient(90deg, #FF8A1F, #FFC93C 45%, #FFF3C4 80%, #fff); }
 .kicount .sunplus { color: #FFE7A0; font-weight: 700; }
 .hcard .plus { display: inline-block; vertical-align: 2px; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: #FFE7A0; color: #5A3A00; font: 800 10px/1.4 var(--body); letter-spacing: .6px; }
+.hcard .det .more { font-weight: 700; color: #FFE7A0; }
+.kicount.share { color: #FFE7A0; margin-top: 2px; }
 .hcard .plus.rest { background: rgba(0,0,0,.38); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.55); }
 .hcard .head .check.pause { border-color: rgba(255,255,255,.4); }
 .ki.flash .kibar { animation: kiflash .9s ease-out 1; }

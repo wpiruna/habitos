@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   AEROBIC_ID, activeHabits, todayKey, addDays, weekStart, longDate,
-  DAY_LETTERS, Habit, Option, Rest, newId, isPicked, toggleOption, entryLabel, linkedEntries, dayBonus, maxScore,
+  DAY_LETTERS, Habit, Option, Rest, maxPts, newId, isPicked, toggleOption, entryLabel, linkedEntries, dayBonus, maxScore,
 } from '../core/model';
 import { useData, updateDay, resetDay, restoreDay, dayGen } from '../core/store';
 import { streaks, isDone, firstKey } from '../core/stats';
-import { restOn, scoreOn, trained } from '../core/rest';
+import { restOn, scoreOn, shareOn, trained } from '../core/rest';
 import { syncNow, getSettings } from '../core/sync';
 import { SyncDot, SyncAlert, toast, useSaveRequest } from '../core/ui';
 import { AppIcon, habitArt } from './art';
@@ -63,6 +63,9 @@ const HexBg = () => (
   <svg class="hexfill" aria-hidden="true"><rect width="100%" height="100%" fill="url(#hex)" /></svg>
 );
 
+/** Número con un decimal como mucho, con coma. */
+const num = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+
 /** Etiqueta y explicación de un hábito que hoy no vale lo normal. */
 const restTag = (r: Rest) => (r.w === 0 ? 'DESCANSO' : r.free ? 'CUMPLIDO' : 'MITAD');
 function restText(r: Rest, done: boolean) {
@@ -84,6 +87,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
   const filled = habits.filter((h) => day?.h[h.id]).length;
   // Descansos: lo que hoy no hace falta hacer no cuenta como pendiente
   const rest = restOn(data, dateKey);
+  const share = shareOn(data, dateKey);
   const resting = (h: Habit) => { const r = rest.get(h.id); return !!r && (r.w === 0 || r.free); };
   const off = habits.filter((h) => resting(h) && !day?.h[h.id]).length;
   const [celebrate, setCelebrate] = useState(false);
@@ -253,6 +257,7 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
         </div>
         <div class="kimsg"><span>{kiMsg}</span></div>
         <small class="kicount">{filled} de {habits.length - off} hábitos marcados{off ? ` · ${off} en descanso` : ''}{bonus ? <> · <b class="sunplus">☀ +{bonus} de plus</b></> : null}</small>
+        {share.pts > 0 ? <small class="kicount share">Descanso: {num(share.pts)} puntos repartidos entre los demás hábitos</small> : null}
       </section>
 
       {GROUPS.map((g) => {
@@ -268,19 +273,23 @@ export function Today({ dateKey, setDateKey, goSettings }: { dateKey: string; se
               const isOpen = open === h.id;
               const r = rest.get(h.id);
               const pause = !e && resting(h);
-              const ki = (e ? e.p : 0) * (r?.w ?? 1);
+              // Puntos que da de verdad a la nota de ese día, con el reparto incluido
+              const x = h.bonus ? 1 : (r?.w ?? 1) * share.x;
+              const ki = (e ? e.p : 0) * x;
+              const extra = !r && !h.bonus && share.pts > 0;
+              const more = !extra ? '' : e ? (ki - e.p >= 0.05 ? ` · +${num(ki - e.p)} del reparto` : '') : ` · vale hasta ${num(maxPts(h) * x)}`;
               return (
                 <div class={`hcard ${tone.cls} ${isOpen ? 'open' : ''}`} key={h.id} id={`card-${h.id}`}>
                   <div class="slab"><HexBg /></div>
                   <button class="head" aria-expanded={isOpen} aria-controls={`opts-${h.id}`} onClick={() => setOpen(isOpen ? null : h.id)}>
                     <span class="ibox">
                       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={art.icon} /></svg>
-                      <span class="kib">+{String(ki).replace('.', ',')} KI</span>
+                      <span class="kib">+{num(ki)} KI</span>
                     </span>
                     <span class="txt">
                       <b>{h.label.toUpperCase()}{h.bonus ? <span class="plus" title="Plus: suma puntos extra, no resta si no lo haces">PLUS</span> : null}{r ? <span class="plus rest">{restTag(r)}</span> : null}</b>
                       {art.sub ? <small>{art.sub}</small> : null}
-                      <span class="det">{e ? entryLabel(h, e) : pause ? (r!.w === 0 ? 'Toca descansar' : 'Objetivo de la semana cumplido') : 'Toca para marcar'}</span>
+                      <span class="det">{e ? entryLabel(h, e) : pause ? (r!.w === 0 ? 'Toca descansar' : 'Objetivo de la semana cumplido') : 'Toca para marcar'}{more ? <span class="more">{more}</span> : null}</span>
                     </span>
                     <span class={`check ${e ? 'on' : ''} ${pause ? 'pause' : ''}`}>
                       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={e ? tone.ink : 'rgba(255,255,255,.55)'} stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={pause ? 'M9 6.5v11M15 6.5v11' : 'm5 12 5 5L19 7'} /></svg>

@@ -1,6 +1,6 @@
 // Descanso entre entrenamientos: lo que conviene no repetir a diario deja de puntuar mientras toca descansar,
 // y su peso se reparte solo entre los demás hábitos (la nota es siempre sobre 100).
-import { Data, Entry, Habit, Rest, activeHabits, addDays, dateOf, dayScore, goalHit } from './model';
+import { Data, Entry, Habit, Rest, activeHabits, addDays, dateOf, dayParts, dayScore, goalHit } from './model';
 
 /** ¿Se hizo? Cualquier opción por encima de la peor («No»). */
 export function trained(h: Habit, e: Entry | undefined): boolean {
@@ -42,3 +42,11 @@ export function restOn(data: Data, k: string): Map<string, Rest> {
 
 /** Nota de un día teniendo en cuenta los descansos. */
 export const scoreOn = (data: Data, k: string) => (data.days[k] ? dayScore(data.days[k], data.config, restOn(data, k)) : 0);
+
+/** Reparto de ese día: por cuánto se multiplica cada punto y cuántos puntos se han repartido. */
+export function shareOn(data: Data, k: string): { x: number; pts: number } {
+  const day = data.days[k];
+  if (day?.s != null) return { x: 1, pts: 0 };
+  const { max, full } = dayParts(day, data.config, restOn(data, k));
+  return max > 0 ? { x: full / max, pts: full - max } : { x: 1, pts: 0 };
+}

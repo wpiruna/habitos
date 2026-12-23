@@ -1,6 +1,6 @@
 {
   "name": "habitos",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Hábitos y Hábitos Carol: apps personales para seguir hábitos diarios (PWA)",
   "scripts": {
     "dev": "vite",

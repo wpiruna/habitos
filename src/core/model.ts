@@ -198,6 +198,26 @@ export function dayBonus(day: Day | undefined, c: Config): number {
   return bonus;
 }
 
+/** Puntos del día sin los plus: los conseguidos, los posibles ese día y los de un día sin descansos. */
+export function dayParts(day: Day | undefined, c: Config, rest?: Map<string, Rest>) {
+  let sum = 0;
+  let max = 0;
+  let full = 0;
+  for (const h of activeHabits(c)) {
+    if (h.bonus) continue;
+    const m = maxPts(h);
+    const e = day?.h[h.id];
+    const p = e ? Math.min(e.p, m) : 0;
+    const r = rest?.get(h.id);
+    const w = r?.w ?? 1;
+    full += m;
+    sum += w * p;
+    // Con el objetivo de la semana cumplido solo cuenta lo que se haga: nunca resta
+    max += w * (r?.free ? p : m);
+  }
+  return { sum, max, full };
+}
+
 /**
  * Nota del día: 0–100 con los hábitos normales (los sin marcar cuentan 0, así crece a medida
  * que registras) más los puntos «plus» encima. Un día perfecto es 100; con plus puede pasar de 100.
@@ -207,19 +227,7 @@ export function dayBonus(day: Day | undefined, c: Config): number {
 export function dayScore(day: Day | undefined, c: Config, rest?: Map<string, Rest>): number {
   if (!day) return 0;
   if (day.s != null) return day.s;
-  let sum = 0;
-  let max = 0;
-  for (const h of activeHabits(c)) {
-    if (h.bonus) continue;
-    const m = maxPts(h);
-    const e = day.h[h.id];
-    const p = e ? Math.min(e.p, m) : 0;
-    const r = rest?.get(h.id);
-    const w = r?.w ?? 1;
-    sum += w * p;
-    // Con el objetivo de la semana cumplido solo cuenta lo que se haga: nunca resta
-    max += w * (r?.free ? p : m);
-  }
+  const { sum, max } = dayParts(day, c, rest);
   return Math.max(0, Math.round((max ? (sum / max) * 100 : 0) + dayBonus(day, c)));
 }
 

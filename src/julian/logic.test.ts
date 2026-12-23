@@ -3,7 +3,7 @@ import { dayBonus, maxScore, emptyData, dayScore, addDays, weekStart, isoWeek, D
 import { setProfile } from '../core/profile';
 import { julian, rankFor, CONFIG_VERSION, GROUPS } from './profile';
 import { streaks, levelInfo, weeklyProgress, achievements } from '../core/stats';
-import { restOn, scoreOn } from '../core/rest';
+import { restOn, scoreOn, shareOn } from '../core/rest';
 import { mergeData, serialize, parse } from '../core/merge';
 
 setProfile(julian);
@@ -313,6 +313,14 @@ describe('descanso entre entrenamientos', () => {
     expect(restOn(d, '2026-12-21').size).toBe(0);
     // Lo que se haga después no cambia un día pasado
     expect(restOn(d, '2026-12-16').get('fue')).toEqual({ w: 0.5, free: false });
+  });
+  it('el reparto que se enseña en cada hábito suma la nota', () => {
+    const d = make({ '2026-12-21': { aer: E('1h', 8), fue: no, abs: no }, '2026-12-22': { fue: si, abs: si, aer: no }, '2026-12-23': { fue: no, abs: no, aer: no, mad: E('x', 7) } });
+    const s = shareOn(d, '2026-12-23');
+    expect(s).toEqual({ x: 100 / 75, pts: 25 });
+    expect(Math.round((67 + 0.5) * s.x)).toBe(scoreOn(d, '2026-12-23'));
+    expect(shareOn(d, '2026-12-21')).toEqual({ x: 1, pts: 0 });
+    expect(shareOn(d, '2026-12-24').x).toBeGreaterThan(1); // también antes de marcar nada
   });
   it('de v4 a v5: solo se añade el descanso, igual en todos los dispositivos', () => {
     const old = emptyData();
